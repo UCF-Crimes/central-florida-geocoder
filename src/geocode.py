@@ -14,10 +14,15 @@ from streets import parse_location
 logger = logging.getLogger(__name__)
 
 # Bump when parsing or resolving changes, so every stored location is redone on the next run.
-RULES = 3  # 2: places table; 3: hand-typed UCF addresses
+RULES = 4  # 2: places table; 3: hand-typed UCF addresses; 4: street aliases, more UCF spellings
 # Locations that weren't found are retried after this many days, and right after any reference refresh.
 RETRY_DAYS = 14
 BATCH = 500
+
+
+def make_resolver(connection, source: Source) -> Resolver:
+    return Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m,
+                    source.near_m, source.near_anchors)
 
 
 def pending(connection, source: Source, redo: bool) -> list[str]:
@@ -41,8 +46,7 @@ def run(connection, source: Source, redo: bool = False, locations: list[str] | N
     """Geocode the source's new or due locations (or just `locations`) and store them."""
     if locations is None:
         locations = pending(connection, source, redo)
-    resolver = Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m,
-                        source.near_m)
+    resolver = make_resolver(connection, source)
     tally = Counter()
     rows = []
     for location in locations:
@@ -93,8 +97,7 @@ def save(connection, source: Source, rows: list[tuple]) -> None:
 def recheck_places(connection, source: Source) -> tuple[int, int]:
     """After the places table changes: relink names, and redo locations whose coordinates came
     from a place, or now should. Returns (relinked, redone)."""
-    resolver = Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m,
-                        source.near_m)
+    resolver = make_resolver(connection, source)
     with connection.cursor() as cur:
         cur.execute(f"SELECT location, place_id, method FROM {source.table}")
         rows = cur.fetchall()
@@ -113,3 +116,20 @@ def recheck_places(connection, source: Source) -> tuple[int, int]:
     if relink or redo:
         logger.info("%s: places changed: %d names relinked, %d locations redone", source.name, len(relink), len(redo))
     return len(relink), len(redo)
+
+
+def recheck_aliases(connection, source: Source) -> int:
+    """After street_aliases changes: redo locations that use an aliased name, or did before."""
+    resolver = make_resolver(connection, source)
+    with connection.cursor() as cur:
+        cur.execute(f"SELECT location, method FROM {source.table}")
+        rows = cur.fetchall()
+    redo = []
+    for location, method in rows:
+        parsed = parse_location(location)
+        if resolver.with_aliases(parsed) != parsed or "alias" in (method or ""):
+            redo.append(location)
+    if redo:
+        run(connection, source, locations=redo)
+        logger.info("%s: street aliases changed: %d locations redone", source.name, len(redo))
+    return len(redo)

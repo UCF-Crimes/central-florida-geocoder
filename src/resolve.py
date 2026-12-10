@@ -23,10 +23,12 @@ from functools import cached_property
 from typing import Protocol
 
 from places import Place, for_source, matching
-from streets import STREET_TYPES, ParsedLocation, StreetKey, looks_like_street, street_key
+from streets import STREET_TYPES, ParsedLocation, StreetKey, bare_name, looks_like_street, street_key
 
 CROSSING_SLACK_M = 30
 _RANK = {"place": 0, "exact": 1, "block": 2, "intersection": 3, "street": 4}
+# The precision each kind of location can reach; anything worse is worth trying corrections for.
+_EXPECTED = {"address": "block", "block": "block", "intersection": "intersection", "street": "street"}
 POINT_SOURCES = ("county", "osm")
 RANGE_SOURCES = ("county", "tiger")
 STREET_SOURCES = ("county", "osm", "tiger")
@@ -55,6 +57,7 @@ class Store(Protocol):
     def segments(self, core: str) -> list[Segment]: ...
     def nodes(self, core: str) -> list[tuple[str, str, str, float, float]]: ...
     def street_cores(self) -> set[str]: ...
+    def street_aliases(self) -> list[tuple[str | None, str, str]]: ...
 
 
 def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -85,7 +88,13 @@ def matching_dirs(wanted: str, available: set[str]) -> set[str]:
 def _typo(a: str, b: str) -> bool:
     """A misspelling, not another word: one edit for short words, two for long ones; a swap of two
     neighbouring letters counts as one edit."""
-    if min(len(a), len(b)) < 4 or a[0] != b[0]:
+    if min(len(a), len(b)) < 4:
+        return False
+    if a == "K" + b or b == "K" + a:  # KNIGHT written NIGHT
+        return True
+    if len(a) >= 5 and sorted(a) == sorted(b):  # letters swapped apart: PIXYS -> PYXIS, GENIMI -> GEMINI
+        return a[0] == b[0]
+    if a[0] != b[0]:
         return False
     limit = 1 if max(len(a), len(b)) < 7 else 2
     if abs(len(a) - len(b)) > limit:
@@ -117,9 +126,10 @@ def interpolate(coords: tuple[tuple[float, float], ...], t: float) -> tuple[floa
 class Resolver:
     def __init__(self, store: Store, applies_to: str, bounds: tuple[float, float, float, float],
                  anchors: tuple[tuple[float, float], ...] = (), street_radius_m: float | None = None,
-                 near_m: float | None = None):
+                 near_m: float | None = None, near_anchors: tuple[tuple[float, float], ...] = ()):
         self.store = store
         self.near_m = near_m
+        self.near_anchors = near_anchors or anchors  # where a corrected spelling must land
         self.applies_to = applies_to
         self.bounds = bounds    # south, west, north, east
         self.anchors = anchors  # e.g. UCF campuses: among same-named streets, prefer the nearest
@@ -134,17 +144,58 @@ class Resolver:
         s, w, n, e = self.bounds
         return s <= lat <= n and w <= lng <= e
 
+    @cached_property
+    def aliases(self) -> dict[str, str]:
+        """Street names this source uses that mean another street, by normalized core (street_aliases)."""
+        return {street_key(written).core: means for applies_to, written, means in self.store.street_aliases()
+                if applies_to in (None, self.applies_to)}
+
+    def with_aliases(self, loc: ParsedLocation) -> ParsedLocation:
+        def swap(name):
+            if not name:
+                return name
+            key = street_key(name)
+            means = self.aliases.get(key.core)
+            return f"{means} {key.dirs}".strip() if means else name
+        street, cross = swap(loc.street), swap(loc.cross_street)
+        return replace(loc, street=street, cross_street=cross) if (street, cross) != (loc.street, loc.cross_street) else loc
+
+    def _confirms(self, lat: float, lng: float) -> bool:
+        return min((distance_m((lat, lng), a) for a in self.near_anchors), default=0.0) <= self.near_m
+
     def resolve(self, loc: ParsedLocation) -> Result | None:
+        aliased = self.with_aliases(loc)
+        result = self._resolve_spellings(aliased)
+        if not result and loc.kind == "place" and self.near_m and bare_name(loc.text):
+            # A bare name with no street type (LIBRA S, AQUARIUS AGORA S): for UCF, try it as a
+            # street, but only keep a result the campus check confirms.
+            as_street = self._resolve_spellings(replace(loc, kind="street", street=loc.text))
+            if as_street and self._confirms(as_street.lat, as_street.lng):
+                result = as_street
+        if result and aliased is not loc:
+            result = replace(result, method=f"{result.method}, via street alias")
+        return result
+
+    def _resolve_spellings(self, loc: ParsedLocation) -> Result | None:
         result = self._resolve(loc)
         if not self.near_m or not self.anchors or loc.kind not in ("address", "block", "street", "intersection"):
             return result
-        if result and (result.precision == "place" or self._near(result.lat, result.lng) <= self.near_m):
+        near = result and (result.precision == "place" or self._near(result.lat, result.lng) <= self.near_m)
+        if near and _RANK[result.precision] <= _RANK[_EXPECTED[loc.kind]]:
             return result
+        # Not found, far from campus, or less precise than the text asks for (an intersection
+        # placed only on one street): a corrected spelling wins if the campus check confirms it,
+        # and it is at least as precise (strictly more precise, when the original was near campus).
         for alternative, note in self._spellings(loc):
-            corrected = self._resolve(alternative)
-            if corrected and self._near(corrected.lat, corrected.lng) <= self.near_m \
-                    and (not result or _RANK[corrected.precision] <= _RANK[result.precision]):
-                return replace(corrected, method=f"{corrected.method}, read as {note}")
+            corrected = self._resolve(self.with_aliases(alternative))
+            if not corrected or not self._confirms(corrected.lat, corrected.lng):
+                continue
+            if loc.kind == "intersection" and corrected.precision != "intersection":
+                continue  # a corrected intersection must be a real crossing, not one of its streets
+            if result and (_RANK[corrected.precision] > _RANK[result.precision]
+                           or (near and _RANK[corrected.precision] == _RANK[result.precision])):
+                continue
+            return replace(corrected, method=f"{corrected.method}, read as {note}")
         return result
 
     def _resolve(self, loc: ParsedLocation) -> Result | None:
@@ -160,11 +211,24 @@ class Resolver:
 
     # ---- near-miss street names ------------------------------------------------------------
     @cached_property
+    def _all_cores(self) -> set[str]:
+        return set(self.store.street_cores()) | set(self.aliases)
+
+    @cached_property
     def _cores(self) -> dict[int, list[str]]:
         by_words: dict[int, list[str]] = {}
-        for core in self.store.street_cores():
+        for core in self._all_cores:  # aliases too, so AQUARUS DR can be read as the alias AQUARIUS DR
             by_words.setdefault(len(core.split()), []).append(core)
         return by_words
+
+    def _core_distance(self, core: str) -> float:
+        """How far a street of that name comes from the nearest campus that confirms corrections."""
+        name = self.aliases.get(core, core)
+        coords = [c for s in self.store.segments(street_key(name).core) for c in s.coords[::4] + s.coords[-1:]]
+        anchors = self.near_anchors or self.anchors
+        if not coords or not anchors:
+            return float("inf")
+        return min(distance_m(c, a) for c in coords for a in anchors)
 
     def _near_misses(self, street: str) -> list[str]:
         """Street names in the map data one small slip away from ``street``, written with its directions."""
@@ -201,11 +265,27 @@ class Resolver:
                         slips += 1  # MESA -> MENSA, UNIVERISTY -> UNIVERSITY
                     else:
                         slips = 99
-                if slips <= 2 and slips < len(words):  # at least one word must be right
+                # At least one word must be right, except a single long name with no type written
+                # (GENIMI -> Gemini Blvd), which the campus check still has to confirm.
+                if slips <= 2 and (slips < len(words) or (not typed and len(words) == 1 and len(words[0]) >= 5)):
                     found.append((slips, core))
         dirs = f" {key.dirs}" if key.dirs else ""
-        ordered = dict.fromkeys(core for _, core in sorted(found, key=lambda f: f[0]))
-        return [core if core == key.core else f"{core}{dirs}" for core in ordered]
+        # Fewest slips first; among equals, the street nearest campus (ALAFAYA -> Alafaya Trl, not Alafaya Ln).
+        ordered = dict.fromkeys(core for _, core in sorted(found, key=lambda f: (f[0], self._core_distance(f[1]))))
+        names = [core if core == key.core else f"{core}{dirs}" for core in ordered]
+        # A direction spelled out before the type (GEMINI NORTH BLVD), kept as part of the name by
+        # street_key because NONA WEST BLVD really is named that; try it as a direction.
+        spelled = {"NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W"}
+        if len(words) > 2 and words[-2] in spelled and words[-1] in types:
+            without = " ".join(words[:-2] + words[-1:])
+            if without in self._all_cores:
+                names.insert(0, f"{without} {spelled[words[-2]]}")
+        # Two different types written (SILVER KNIGHT WAY PL): the first is usually the street's own.
+        if len(words) > 2 and words[-1] in types and words[-2] in types:
+            without = " ".join(words[:-1])
+            if without in self._all_cores:
+                names.insert(0, f"{without}{dirs}")
+        return names
 
     def _spellings(self, loc: ParsedLocation):
         streets = self._near_misses(loc.street) if loc.street else []

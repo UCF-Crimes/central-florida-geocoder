@@ -54,16 +54,31 @@ direction matches every direction of that name; one written with a direction doe
 
 UCF PD types its addresses by hand, so the parser also reads a direction before the street type
 (`GEMINI N BLVD`), the same type twice (`RESEARCH PKWY PKWY`), a unit number in front (`101 3740 LIBRA DR`),
-apostrophes (`KING'S`) and `FL` for Florida. A street written without a type (`ALAFAYA / CENTAURUS`) is only
+apostrophes (`KING'S`), `FL` for Florida, `TR` for Trail, `BV`/`BLV` for Boulevard, and two streets with only
+a period between them (`CENTRAL FLORDA BLVD. ALAFAYA TRL.`). A street written without a type (`ALAFAYA / CENTAURUS`) is only
 placed where the two streets actually cross, never at some street of that name.
 
-For UCF, a location that isn't found, or lands more than 5 km from every campus, is tried again with
-near-miss street names from the map data: one typo (`MESA LN` → Mensa Ln, `UNIVERISTY` → University),
-another street type (`MENSA BLVD` → Mensa Ln), the type added (`PEGASUS` → Pegasus Dr), joined words
-(`HOMERUN CT` → Home Run Ct) or no direction. A corrected result is used only if it lands within 5 km of a
-campus and is at least as precise; the method then says what it was read as, e.g.
+For UCF, a location that isn't found, lands more than 5 km from every campus, or is less precise than the
+text asks for (an intersection placed only on one of its streets), is tried again with near-miss street
+names from the map data and `street_aliases`:
+
+- one typo (`MESA LN` → Mensa Ln, `UNIVERISTY` → University), letters swapped (`PIXYS` → Pyxis,
+  `GENIMI` → Gemini) or a missing silent K (`BLACK NIGHT` → Black Knight)
+- another street type (`MENSA BLVD` → Mensa Ln), or the type added (`PEGASUS` → Pegasus Dr), also for a
+  single long name (`GENINI` → Gemini Blvd)
+- joined words (`HOMERUN CT` → Home Run Ct), no direction, or a direction spelled out before the type
+  (`GEMINI NORTH BLVD` → Gemini Blvd N), or two different types (`SILVER KNIGHT WAY PL` → Silver Knight Way)
+- a bare name with no type, which would otherwise count as a place (`LIBRA S` → Libra Dr)
+
+A corrected result is used only if it lands within 5 km of an **Orlando-area** campus (Main, Research Park,
+Downtown, Lake Nona, Rosen) and is at least as precise; strictly more precise when the original was already
+near campus. Daytona and Cocoa help choose between same-named streets but don't confirm a correction, so
+a Main Campus typo can't land near Cocoa. The method says what it was read as, e.g.
 `county address, read as MENSA LN`. Some UCF reports really are off campus, so the original result stands
 when no correction lands nearby.
+
+New street types or abbreviations must not change how names already in the map data read (`TRACE` is in
+`CYPRESS TRACE CIR`); the map data's street keys are computed when it is loaded.
 
 Every result is checked against the source's area and rejected if it falls outside. For UCF, where several
 streets share a name the one nearest a campus wins, and a street-only guess more than 3 km from every campus
@@ -108,6 +123,21 @@ The most specific place wins: `exact`, then the longest `contains`, then `fuzzy`
 
 `setup` loads a starting list (the monorepo's campus addresses and fixed coordinates) into an empty table only.
 
+## Street aliases
+
+`street_aliases` holds street names a source uses that no map has, and the street they mean. It's data,
+edited like `places`, not code:
+
+| applies_to | written | means |
+|---|---|---|
+| ucf | `RESEARCH PARK` | `RESEARCH PKWY` |
+| ucf | `GREEK PARK` | `GREEK PARK DR` |
+| ucf | `AQUARIUS DR` | `AQUARIUS AGORA DR` |
+
+Both sides are compared after normalizing (directions apart, `ROAD` = `RD`), so one row covers
+`RESEARCH PARK N` and `RESEARCH PARK S`. A typo of an alias works too (`AQUARUS DR`). Results that used one
+say `via street alias`. A change notifies the geocoder, which redoes the locations that use the name.
+
 ## Reading the results
 
 Readers use the views, not the location tables:
@@ -142,10 +172,15 @@ For the UCF crime log this means a case loaded at 00:05 has its coordinates well
 ```sh
 cp config.example.ini config.ini     # database connection
 uv sync
-uv run src setup                     # tables, starting places, views and triggers (triggers need the raw tables' owner)
+uv run src setup                     # tables, starting places and street aliases, views, triggers
 uv run src reference all             # county (~3 min), TIGER, OSM
 uv run src listen                    # the service; or `geocode [ucf|orlando|orange|all]` for a one-off run
 uv run pytest
 ```
+
+`setup` can be run again at any time; it keeps data and readers' grants. Its last step adds triggers to the
+importers' raw tables, which only an account that owns them (or the database admin) can do. Run as the
+geocoder's own account, everything before that step is applied and the trigger step fails; if the triggers
+haven't changed, that's harmless, otherwise apply `sql/triggers.sql` as the admin.
 
 Schedule `reference all` monthly (see above). Logs go to stderr, at journal priorities under systemd.
