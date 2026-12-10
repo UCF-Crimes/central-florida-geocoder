@@ -19,8 +19,8 @@ DIRECTIONS = {
 STREET_TYPES = {
     "STREET": "ST", "ST": "ST", "DRIVE": "DR", "DR": "DR", "ROAD": "RD", "RD": "RD",
     "AVENUE": "AVE", "AVE": "AVE", "AV": "AVE", "BOULEVARD": "BLVD", "BLVD": "BLVD", "BLD": "BLVD",
-    "BL": "BLVD", "LANE": "LN", "LN": "LN", "COURT": "CT", "CT": "CT", "CIRCLE": "CIR", "CIR": "CIR",
-    "PLACE": "PL", "PL": "PL", "PARKWAY": "PKWY", "PKWY": "PKWY", "TRAIL": "TRL", "TRL": "TRL",
+    "BL": "BLVD", "BLV": "BLVD", "BV": "BLVD", "LANE": "LN", "LN": "LN", "COURT": "CT", "CT": "CT", "CIRCLE": "CIR", "CIR": "CIR",
+    "PLACE": "PL", "PL": "PL", "PARKWAY": "PKWY", "PKWY": "PKWY", "TRAIL": "TRL", "TRL": "TRL", "TR": "TRL",
     "TERRACE": "TER", "TER": "TER", "HIGHWAY": "HWY", "HWY": "HWY", "LOOP": "LOOP", "WAY": "WAY",
     "SQUARE": "SQ", "SQ": "SQ", "POINT": "PT", "PT": "PT", "COVE": "CV", "CV": "CV",
     "CROSSING": "XING", "XING": "XING", "RUN": "RUN", "ROW": "ROW", "PLAZA": "PLZ", "PLZ": "PLZ",
@@ -119,6 +119,8 @@ _UNKNOWN = re.compile(r"^\[ ?UNK ?\] ?(.+)$")
 _ADDRESS = re.compile(r"^(\d+)[A-Z]? (.+)$")
 _UNIT_FIRST = re.compile(r"^\d{1,4}[A-Z]? (\d{3,6}[A-Z]? .+)$")  # "101 3740 LIBRA DR": unit 101
 _SPLIT = re.compile(r"\s*/\s*|\s+AND\s+|\s*&\s*")
+# Two streets with only a period between them: CENTRAL FLORDA BLVD. ALAFAYA TRL.
+_PERIOD_SPLIT = re.compile(r"^(.+?\b(?:BLVD|BLD|BLV|BV|RD|DR|ST|AVE|AV|TRL|TR|PKWY|LN|CT|CIR|WAY))\.\s+([A-Z].+?)\.?$")
 _UNIT = re.compile(r"\s+(?:APT|UNIT|STE|SUITE|BLDG|RM|ROOM|#)\s*\S+$")
 
 
@@ -134,6 +136,11 @@ def parse_location(text: str | None) -> ParsedLocation:
       B8 PARKING LOT, GOAA AS1                      -> place
     """
     raw = clean(text)
+    upper = (text or "").upper().strip()
+    if not _SPLIT.search(raw) and (m := _PERIOD_SPLIT.match(upper)):
+        first, second = clean(m[1]), clean(m[2])
+        if looks_like_street(first) and looks_like_street(second):
+            return ParsedLocation("intersection", street=first, cross_street=second, text=raw)
     if not raw or raw in UNMAPPABLE or _BARE_BLOCK.match(raw):
         return ParsedLocation("unmappable", text=raw)
     if m := _BLOCK.match(raw):
@@ -147,14 +154,14 @@ def parse_location(text: str | None) -> ParsedLocation:
     if (m := _UNIT_FIRST.match(address)) and looks_like_street(m[1].split(" ", 1)[1]):
         address = m[1]
     if m := _ADDRESS.match(address):
-        if not _SPLIT.search(m[2]) and (looks_like_street(m[2]) or _bare_name(m[2])):
+        if not _SPLIT.search(m[2]) and (looks_like_street(m[2]) or bare_name(m[2])):
             return ParsedLocation("address", int(m[1]), street=m[2], text=raw)
     return _street_or_intersection(raw, raw)
 
 
 def _street_or_intersection(part: str, raw: str) -> ParsedLocation:
     parts = [p for p in _SPLIT.split(part) if p]
-    if len(parts) >= 2 and all(looks_like_street(p) or _bare_name(p) for p in parts[:2]):
+    if len(parts) >= 2 and all(looks_like_street(p) or bare_name(p) for p in parts[:2]):
         return ParsedLocation("intersection", street=parts[0], cross_street=parts[1], text=raw)
     if len(parts) == 1 and looks_like_street(parts[0]):
         return ParsedLocation("street", street=parts[0], text=raw)
@@ -167,7 +174,7 @@ _PLACE_WORDS = {"LOT", "PARKING", "GARAGE", "FIELD", "HALL", "BUILDING", "BLDG",
                 "RAMP", "EXIT", "ENTRANCE", "OVERPASS", "BRIDGE", "HOUSE", "APARTMENTS", "STORE", "SCHOOL"}
 
 
-def _bare_name(part: str) -> bool:
+def bare_name(part: str) -> bool:
     """A street written without its type, e.g. ALAFAYA or KNIGHTS VICTORY. The resolver adds the type."""
     tokens = part.split()
     return 0 < len(tokens) <= 3 and all(t.isalpha() for t in tokens) and not _PLACE_WORDS & set(tokens) \

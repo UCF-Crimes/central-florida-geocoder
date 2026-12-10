@@ -71,3 +71,57 @@ def test_typeless_intersection_needs_a_real_crossing():
     r = Resolver(MemoryStore(segments=[("county", "CHURCH ST", seg)]), "orlando", AREA)
     assert r.resolve(parse_location("CHURCH / RIO GRANDE")) is None
     assert r.resolve(parse_location("CHURCH ST / RIO GRANDE AVE")).precision == "street"
+
+
+# ---- street aliases, campus check, more UCF spellings -------------------------------------------
+NEAR = (28.605, -81.20)   # a point on Main Campus
+COCOA = ((28.3866, -80.7586),)
+
+
+def ucf_full(**data):
+    """UCF with Main Campus confirming corrections and Cocoa only as an anchor, as in sources.py."""
+    return Resolver(MemoryStore(**data), "ucf", (28.0, -82.0, 29.3, -80.5), CAMPUS + COCOA, 3000, 5000, CAMPUS)
+
+
+@pytest.mark.parametrize("a, b", [("ALAFAYA TR", "ALAFAYA TRL"), ("GEMINI BV", "GEMINI BLVD"), ("GEMINI BLV", "GEMINI BLVD")])
+def test_more_abbreviations(a, b):
+    assert street_key(a) == street_key(b)
+
+
+def test_two_streets_separated_by_a_period():
+    loc = parse_location("CENTRAL FLORDA BLVD. ALAFAYA TRL.")
+    assert (loc.kind, loc.street, loc.cross_street) == ("intersection", "CENTRAL FLORDA BLVD", "ALAFAYA TRL")
+
+
+@pytest.mark.parametrize("a, b", [("PIXYS", "PYXIS"), ("GENIMI", "GEMINI"), ("NIGHT", "KNIGHT")])
+def test_more_typos(a, b):
+    assert _typo(a, b)
+
+
+def test_correction_near_cocoa_does_not_count():
+    seg = Segment("osm", "W", None, None, ((28.39, -80.76), (28.391, -80.76)))  # Plaza Pkwy W, by Cocoa
+    r = ucf_full(segments=[("osm", "PLZ PKWY", seg)])
+    assert r.resolve(parse_location("WEST PLAZA BLVD")) is None
+
+
+def test_street_alias_from_the_table():
+    nodes = [("county", "ALAFAYA TRL", "", "n1", *NEAR), ("county", "RESEARCH PKWY", "", "n1", *NEAR)]
+    r = ucf_full(nodes=nodes, aliases=[("ucf", "RESEARCH PARK", "RESEARCH PKWY")])
+    res = r.resolve(parse_location("ALAFAYA TRAIL & RESEARCH PARK N"))
+    assert res.precision == "intersection" and res.method.endswith("via street alias")
+    other = Resolver(MemoryStore(nodes=nodes, aliases=[("ucf", "RESEARCH PARK", "RESEARCH PKWY")]), "orange", AREA)
+    assert other.resolve(parse_location("ALAFAYA TRAIL & RESEARCH PARK N")) is None  # alias is UCF-only
+
+
+def test_bare_name_read_as_a_street_near_campus():
+    seg = Segment("county", "S", None, None, (NEAR, (28.606, -81.20)))
+    assert ucf_full(segments=[("county", "LIBRA DR", seg)]).resolve(parse_location("LIBRA S")).precision == "street"
+
+
+def test_more_precise_correction_wins():
+    """ALAFAYA & CENTRAL FLORDA BLVD: Alafaya alone is near campus, but the corrected crossing is better."""
+    seg = Segment("county", "", None, None, (NEAR, (28.606, -81.20)))
+    nodes = [("county", "ALAFAYA TRL", "", "n1", *NEAR), ("county", "CENTRAL FLORIDA BLVD", "", "n1", *NEAR)]
+    r = ucf_full(segments=[("county", "ALAFAYA TRL", seg), ("county", "CENTRAL FLORIDA BLVD", seg)], nodes=nodes)
+    res = r.resolve(parse_location("ALAFAYA TRL / CENTRAL FLORDA BLVD"))
+    assert res.precision == "intersection" and "CENTRAL FLORIDA BLVD" in res.method

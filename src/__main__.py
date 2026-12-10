@@ -1,6 +1,6 @@
 """Geocode UCF, Orlando PD and OCSO locations from local reference data.
 
-  uv run src setup                         create the tables, starting places, views and triggers
+  uv run src setup                         create the tables, starting places and street aliases, views and triggers
   uv run src reference [county|tiger|osm|all]   (re)load reference data
   uv run src geocode [ucf|orlando|orange|all] [--redo]
   uv run src listen                        run as a service: geocode as soon as rows arrive
@@ -56,15 +56,18 @@ def main(argv=None) -> int:
             if name == "places":  # the places table changed
                 for source in SOURCES.values():
                     geocode.recheck_places(conn, source)
+            elif name == "aliases":  # the street_aliases table changed
+                for source in SOURCES.values():
+                    geocode.recheck_aliases(conn, source)
             else:
                 geocode.run(conn, SOURCES[name])
-        listen.serve(lambda: connect(options.config), handle, (*SOURCES, "places"))
+        listen.serve(lambda: connect(options.config), handle, (*SOURCES, "places", "aliases"))
         return 0
 
     try:
         with connect(options.config) as connection:
             if options.command == "setup":
-                for name in ("schema.sql", "places.sql", "views.sql", "triggers.sql"):
+                for name in ("schema.sql", "places.sql", "street_aliases.sql", "views.sql", "triggers.sql"):
                     connection.execute((ROOT / "sql" / name).read_text())
                 logger.info("Tables, places, views and triggers are set up")
             elif options.command == "reference":

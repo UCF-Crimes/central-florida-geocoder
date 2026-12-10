@@ -26,6 +26,11 @@ class SqlStore:
                 self._places = [Place(*row) for row in cur.fetchall()]
         return self._places
 
+    def street_aliases(self):
+        with self.connection.cursor() as cur:
+            cur.execute("SELECT applies_to, written, means FROM street_aliases")
+            return cur.fetchall()
+
     def street_cores(self):
         if self._street_cores is None:
             with self.connection.cursor() as cur:
@@ -59,7 +64,7 @@ class SqlStore:
 class MemoryStore:
     """The same lookups over plain lists, for tests and offline comparisons."""
 
-    def __init__(self, points=(), segments=(), nodes=(), places=()):
+    def __init__(self, points=(), segments=(), nodes=(), places=(), aliases=()):
         self._points = defaultdict(list)
         for source, core, dirs, number, lat, lng in points:
             self._points[core].append((source, dirs, number, lat, lng))
@@ -70,9 +75,13 @@ class MemoryStore:
         for source, core, dirs, node, lat, lng in nodes:
             self._nodes[core].append((source, dirs, node, lat, lng))
         self._places = list(places)
+        self._aliases = list(aliases)
 
     def places(self):
         return self._places
+
+    def street_aliases(self):
+        return self._aliases
 
     def street_cores(self):
         return set(self._points) | set(self._segments)
