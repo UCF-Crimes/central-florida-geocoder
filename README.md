@@ -1,0 +1,65 @@
+# ucfcrimes_geocoder
+
+Places UCF Police, Orlando PD and Orange County Sheriff's Office (OCSO) locations on the map, using
+reference data stored in our own database instead of an online geocoder.
+
+Importers store each location exactly as the source published it (`5500 BLOCK ESTABROOK WOODS DR`,
+`[5401 - 5550] PATRICIA DRIVE`, `GEMINI BLVD AND UNIVERSITY BLVD`). This job parses each new location and
+writes one row per distinct location to `ucf_locations`, `orlando_locations` or `orange_locations`, with its
+coordinates, how precise they are and which method found them. Readers join their records to these tables.
+
+## Reference data
+
+| Source | What it gives | Area |
+|---|---|---|
+| [Orange County GIS](https://ocgis4.ocfl.net/arcgis/rest/services/AGOL_Open_Data/MapServer) | every official address point; street segments with house-number ranges | Orange County, including Orlando |
+| [OpenStreetMap](https://www.openstreetmap.org) (Overpass API) | addresses, named streets, shared nodes where streets cross | Orange County plus ~25 km on every side |
+| [Census TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) address ranges | house-number ranges for streets OSM has no numbers for | Orange, Seminole, Osceola, Lake, Brevard, Volusia |
+| `known_places` | our own list: campus lots and buildings, landmarks, corrections | anywhere |
+
+## How a location is placed
+
+1. **Known place**, e.g. `B8 PARKING LOT`.
+2. **Address point**: the exact address, or for a block the middle address on that block. County first, then OSM.
+3. **House-number range** on a street segment, interpolated along the street. County first, then TIGER.
+4. **Intersection**: a point both streets share, else where they pass within 30 m.
+5. **The street itself**, when that's all the location says (`[UNK] HATHERTON CIR`).
+
+Street names are compared by a normalized key, so `601 LIVINGSTON ST W`, `601 W Livingston St` and
+`601 West Livingston Street` match, and `SR 436` matches `Semoran Blvd`. A street written without a
+direction matches every direction of that name; one written with a direction doesn't match the opposite one.
+
+Every result is checked against the source's area and rejected if it falls outside. For UCF, where several
+streets share a name the one nearest a campus wins, and a street-only guess more than 3 km from every campus
+is dropped.
+
+Locations that can never be placed (`Restricted Address`, `NOT AVAILABLE`, a bare `1 BLOCK`) are marked
+`unmappable`. Locations not found are retried after 14 days. Changing the rules means bumping `RULES` in
+`src/geocode.py`, and every location is redone on the next run.
+
+## Coverage
+
+Measured over every location in the database in December 2026:
+
+| Source | Records | Unmappable | Placed (of the rest) | Most common precision |
+|---|---|---|---|---|
+| Orlando PD | 608,693 | 7.1% | 99.0% | block (72%), intersection (19%) |
+| OCSO | 347,590 | 0.2% | 98.2% | block (45%), street (36%), intersection (16%) |
+| UCF | 2,877 | 0% | 90.2% | exact address (65%), intersection (11%) |
+
+For UCF, county points are a median 26 m from the coordinates the monorepo stored with Google.
+Most of the UCF locations still not placed are campus lots and buildings for `known_places`.
+
+## Running it
+
+```sh
+cp config.example.ini config.ini     # database connection
+uv sync
+uv run src setup                     # tables and starting known places
+uv run src reference all             # county (~3 min), TIGER, OSM
+uv run src geocode all               # every new or due location
+uv run pytest
+```
+
+`geocode` runs right after each import, for that source (`uv run src geocode orlando`), and `reference all`
+once a month. Logs go to stderr, at journal priorities under systemd.

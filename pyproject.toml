@@ -1,0 +1,19 @@
+[project]
+name = "ucfcrimes-geocoder"
+version = "0.1.0"
+description = "Geocodes UCF, Orlando PD and OCSO locations from local reference data"
+requires-python = ">=3.11"
+dependencies = [
+    "psycopg[binary]>=3.2,<4",
+    "pyshp>=2.3,<4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
