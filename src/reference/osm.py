@@ -1,41 +1,97 @@
-"""OpenStreetMap addresses and named streets for the area, from the Overpass API.
+"""OpenStreetMap addresses (with what's there, when named) and named streets for the area.
 
-Streets that cross share an OSM node, which gives exact intersections. One request per refresh.
+From Geofabrik's daily Florida extract: one file download, read locally, so there are no query
+servers to time out or rate-limit us. Streets that cross share an OSM node, which gives exact
+intersections.
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import shutil
+import time
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
 
-from reference.common import AREA, fetch_json, replace_source
+import osmium
+
+from reference.common import AREA, USER_AGENT, replace_source
 from streets import street_key
 
 logger = logging.getLogger(__name__)
 
-SERVERS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+EXTRACT = "https://download.geofabrik.de/north-america/us/florida-latest.osm.pbf"
+CACHE = Path(os.environ.get("GEOCODER_CACHE", Path.home() / ".cache" / "central-florida-geocoder"))
+MAX_AGE = 20 * 3600  # reuse a download newer than this
 
 
-def query() -> str:
+def download() -> Path:
+    """The Florida extract, downloaded unless the cached copy is recent."""
+    path = CACHE / "florida-latest.osm.pbf"
+    if path.exists() and time.time() - path.stat().st_mtime < MAX_AGE:
+        return path
+    CACHE.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".part")
+    request = urllib.request.Request(EXTRACT, headers={"User-Agent": USER_AGENT})
+    logger.info("Downloading %s", EXTRACT)
+    with urllib.request.urlopen(request, timeout=600) as response, partial.open("wb") as out:
+        shutil.copyfileobj(response, out, 1 << 20)
+    partial.replace(path)
+    logger.info("Downloaded %.0f MB", path.stat().st_size / 1e6)
+    return path
+
+
+def extract_date(path: Path) -> str:
+    return datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
+
+
+def _inside(lat: float, lng: float) -> bool:
     s, w, n, e = AREA
-    box = f"{s},{w},{n},{e}"
-    return f"""[out:json][timeout:600][maxsize:1073741824];
-(nwr["addr:housenumber"]["addr:street"]({box}););
-out tags center;
-way["highway"]["name"]({box});
-out tags geom;
-way["highway"]["name"]({box});
-out skel;"""
+    return s <= lat <= n and w <= lng <= e
 
 
-def download() -> dict:
-    error = None
-    for server in SERVERS:
+class _Reader(osmium.SimpleHandler):
+    """Collects, in the shape the Overpass API returned, what build() needs inside AREA."""
+
+    def __init__(self):
+        super().__init__()
+        self.elements = []
+
+    def node(self, n):
+        t = n.tags
+        if "addr:housenumber" in t and "addr:street" in t and n.location.valid() and _inside(n.location.lat, n.location.lon):
+            self.elements.append({"type": "node", "lat": n.location.lat, "lon": n.location.lon, "tags": dict(t)})
+
+    def way(self, w):
+        t = w.tags
+        address = "addr:housenumber" in t and "addr:street" in t and "highway" not in t
+        street = "highway" in t and "name" in t
+        if not (address or street):
+            return
         try:
-            return fetch_json(server, {"data": query()}, timeout=900)
-        except (OSError, ValueError) as e:
-            logger.warning("Overpass server %s failed: %s", server, e)
-            error = e
-    raise OSError(f"Every Overpass server failed: {error}")
+            nodes = [(nd.ref, nd.lat, nd.lon) for nd in w.nodes if nd.location.valid()]
+        except osmium.InvalidLocationError:
+            return
+        if not nodes or not any(_inside(lat, lng) for _, lat, lng in nodes):
+            return
+        tags = dict(t)
+        if address:
+            center = {"lat": sum(n[1] for n in nodes) / len(nodes), "lon": sum(n[2] for n in nodes) / len(nodes)}
+            self.elements.append({"type": "way", "id": w.id, "center": center, "tags": tags})
+        if street:
+            self.elements.append({"type": "way", "id": w.id, "tags": tags,
+                                  "geometry": [{"lat": lat, "lon": lng} for _, lat, lng in nodes]})
+            self.elements.append({"type": "way", "id": w.id, "nodes": [ref for ref, _, _ in nodes]})
+
+
+def read(path: Path) -> dict:
+    reader = _Reader()
+    # locations for ways' nodes, kept only for nodes that exist (Florida: ~1.5 GB of memory)
+    reader.apply_file(str(path), locations=True, idx="sparse_mem_array")
+    logger.info("Read %d OSM elements inside the area", len(reader.elements))
+    return {"elements": reader.elements}
 
 
 def place_name(tags: dict) -> str | None:
@@ -77,5 +133,6 @@ def build(data: dict):
 
 
 def load(connection) -> None:
-    points, segments, nodes = build(download())
-    replace_source(connection, "osm", points, segments, nodes, note="Overpass API")
+    path = download()
+    points, segments, nodes = build(read(path))
+    replace_source(connection, "osm", points, segments, nodes, note=f"Geofabrik Florida extract, {extract_date(path)}")
