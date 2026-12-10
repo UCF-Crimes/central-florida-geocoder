@@ -26,6 +26,7 @@ from places import Place, for_source, matching
 from streets import STREET_TYPES, ParsedLocation, StreetKey, bare_name, looks_like_street, street_key
 
 CROSSING_SLACK_M = 30
+NEARBY_STREETS_M = 500  # UCF: an intersection whose streets don't meet in the map data, but come this close
 _RANK = {"place": 0, "exact": 1, "block": 2, "intersection": 3, "street": 4}
 # The precision each kind of location can reach; anything worse is worth trying corrections for.
 _EXPECTED = {"address": "block", "block": "block", "intersection": "intersection", "street": "street"}
@@ -196,7 +197,32 @@ class Resolver:
                            or (near and _RANK[corrected.precision] == _RANK[result.precision])):
                 continue
             return replace(corrected, method=f"{corrected.method}, read as {note}")
+        if result is None and loc.kind == "intersection":
+            return self._streets_nearby(loc)
         return result
+
+    def _streets_nearby(self, loc: ParsedLocation) -> Result | None:
+        """No crossing in the map data, but the two streets (as written or read) pass within
+        NEARBY_STREETS_M of each other near campus: their closest approach, as a street-level guess."""
+        firsts = [loc.street] + self._near_misses(loc.street)[:3]
+        seconds = [loc.cross_street] + self._near_misses(loc.cross_street)[:3]
+        for a in firsts:
+            na = [n for n in self.store.nodes(street_key(a).core) if self._confirms(n[3], n[4])]
+            if not na:
+                continue
+            for b in seconds:
+                nb = [n for n in self.store.nodes(street_key(b).core) if self._confirms(n[3], n[4])]
+                if not nb:
+                    continue
+                d, p, q = min(((distance_m((p[3], p[4]), (q[3], q[4])), p, q) for p in na for q in nb),
+                              key=lambda t: t[0])
+                if d <= CROSSING_SLACK_M:  # they do meet; the written directions just didn't line up
+                    return Result((p[3] + q[3]) / 2, (p[4] + q[4]) / 2, "intersection",
+                                  f"{p[0]} crossing, read as {street_key(a)} & {street_key(b)}")
+                if d <= NEARBY_STREETS_M:
+                    return Result((p[3] + q[3]) / 2, (p[4] + q[4]) / 2, "street",
+                                  f"{p[0]} streets {d:.0f} m apart: {street_key(a)} & {street_key(b)}")
+        return None
 
     def _resolve(self, loc: ParsedLocation) -> Result | None:
         for attempt in self._attempts(loc):
@@ -280,6 +306,10 @@ class Resolver:
             without = " ".join(words[:-2] + words[-1:])
             if without in self._all_cores:
                 names.insert(0, f"{without} {spelled[words[-2]]}")
+        # A direction written after a cross street may belong to the other street (TERRY / AMELIA N
+        # means N Terry), so also try each candidate without it.
+        if key.dirs:
+            names += [core for core in ordered if core != key.core and core not in names]
         # Two different types written (SILVER KNIGHT WAY PL): the first is usually the street's own.
         if len(words) > 2 and words[-1] in types and words[-2] in types:
             without = " ".join(words[:-1])

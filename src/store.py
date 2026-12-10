@@ -84,7 +84,7 @@ class MemoryStore:
         return self._aliases
 
     def street_cores(self):
-        return set(self._points) | set(self._segments)
+        return set(self._points) | set(self._segments) | set(self._nodes)
 
     def points(self, core, lo, hi):
         return [r for r in self._points.get(core, []) if lo <= r[2] <= hi]
