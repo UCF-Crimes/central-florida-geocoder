@@ -190,6 +190,8 @@ class Resolver:
             corrected = self._resolve(self.with_aliases(alternative))
             if not corrected or not self._confirms(corrected.lat, corrected.lng):
                 continue
+            if loc.kind == "intersection" and corrected.precision != "intersection":
+                continue  # a corrected intersection must be a real crossing, not one of its streets
             if result and (_RANK[corrected.precision] > _RANK[result.precision]
                            or (near and _RANK[corrected.precision] == _RANK[result.precision])):
                 continue
@@ -218,6 +220,15 @@ class Resolver:
         for core in self._all_cores:  # aliases too, so AQUARUS DR can be read as the alias AQUARIUS DR
             by_words.setdefault(len(core.split()), []).append(core)
         return by_words
+
+    def _core_distance(self, core: str) -> float:
+        """How far a street of that name comes from the nearest campus that confirms corrections."""
+        name = self.aliases.get(core, core)
+        coords = [c for s in self.store.segments(street_key(name).core) for c in s.coords[::4] + s.coords[-1:]]
+        anchors = self.near_anchors or self.anchors
+        if not coords or not anchors:
+            return float("inf")
+        return min(distance_m(c, a) for c in coords for a in anchors)
 
     def _near_misses(self, street: str) -> list[str]:
         """Street names in the map data one small slip away from ``street``, written with its directions."""
@@ -259,7 +270,8 @@ class Resolver:
                 if slips <= 2 and (slips < len(words) or (not typed and len(words) == 1 and len(words[0]) >= 5)):
                     found.append((slips, core))
         dirs = f" {key.dirs}" if key.dirs else ""
-        ordered = dict.fromkeys(core for _, core in sorted(found, key=lambda f: f[0]))
+        # Fewest slips first; among equals, the street nearest campus (ALAFAYA -> Alafaya Trl, not Alafaya Ln).
+        ordered = dict.fromkeys(core for _, core in sorted(found, key=lambda f: (f[0], self._core_distance(f[1]))))
         names = [core if core == key.core else f"{core}{dirs}" for core in ordered]
         # A direction spelled out before the type (GEMINI NORTH BLVD), kept as part of the name by
         # street_key because NONA WEST BLVD really is named that; try it as a direction.

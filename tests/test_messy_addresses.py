@@ -125,3 +125,15 @@ def test_more_precise_correction_wins():
     r = ucf_full(segments=[("county", "ALAFAYA TRL", seg), ("county", "CENTRAL FLORIDA BLVD", seg)], nodes=nodes)
     res = r.resolve(parse_location("ALAFAYA TRL / CENTRAL FLORDA BLVD"))
     assert res.precision == "intersection" and "CENTRAL FLORIDA BLVD" in res.method
+
+
+def test_corrected_intersection_must_be_a_crossing():
+    """ALAFAYA / CENTARUS: reading it as Alafaya Ln alone isn't an answer; the crossing is."""
+    seg = Segment("county", "", None, None, (NEAR, (28.606, -81.20)))
+    nodes = [("county", "ALAFAYA TRL", "", "n1", *NEAR), ("county", "CENTAURUS BLVD", "", "n1", *NEAR)]
+    with_crossing = ucf_full(segments=[("county", "ALAFAYA LN", seg), ("county", "ALAFAYA TRL", seg),
+                                       ("county", "CENTAURUS BLVD", seg)], nodes=nodes)
+    res = with_crossing.resolve(parse_location("ALAFAYA/ CENTARUS"))
+    assert res.precision == "intersection" and "CENTAURUS BLVD" in res.method
+    no_crossing = ucf_full(segments=[("county", "ALAFAYA LN", seg)])
+    assert no_crossing.resolve(parse_location("ALAFAYA/ CENTARUS")) is None
