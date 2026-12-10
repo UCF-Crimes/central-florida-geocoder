@@ -1,6 +1,6 @@
 """Geocode UCF, Orlando PD and OCSO locations from local reference data.
 
-  uv run src setup                         create the tables and the starting known places
+  uv run src setup                         create the tables, starting places, views and triggers
   uv run src reference [county|tiger|osm|all]   (re)load reference data
   uv run src geocode [ucf|orlando|orange|all] [--redo]
   uv run src listen                        run as a service: geocode as soon as rows arrive
@@ -41,7 +41,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", type=Path, default=Path("config.ini"))
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("setup", help="create tables and starting known places")
+    sub.add_parser("setup", help="create the tables, starting places, views and triggers")
     ref = sub.add_parser("reference", help="load reference data")
     ref.add_argument("which", nargs="?", default="all", choices=(*REFERENCE, "all"))
     geo = sub.add_parser("geocode", help="geocode new or due locations")
@@ -52,15 +52,21 @@ def main(argv=None) -> int:
     setup_logging()
 
     if options.command == "listen":
-        listen.serve(lambda: connect(options.config), lambda conn, name: geocode.run(conn, SOURCES[name]), tuple(SOURCES))
+        def handle(conn, name):
+            if name == "places":  # the places table changed
+                for source in SOURCES.values():
+                    geocode.recheck_places(conn, source)
+            else:
+                geocode.run(conn, SOURCES[name])
+        listen.serve(lambda: connect(options.config), handle, (*SOURCES, "places"))
         return 0
 
     try:
         with connect(options.config) as connection:
             if options.command == "setup":
-                for name in ("schema.sql", "known_places.sql", "triggers.sql"):
+                for name in ("schema.sql", "places.sql", "views.sql", "triggers.sql"):
                     connection.execute((ROOT / "sql" / name).read_text())
-                logger.info("Tables, known places and triggers are set up")
+                logger.info("Tables, places, views and triggers are set up")
             elif options.command == "reference":
                 for name in REFERENCE if options.which == "all" else (options.which,):
                     REFERENCE[name].load(connection)

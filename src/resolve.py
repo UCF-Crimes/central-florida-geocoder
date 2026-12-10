@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Protocol
 
+from places import Place, for_source, matching
 from streets import ParsedLocation, StreetKey, street_key
 
 CROSSING_SLACK_M = 30
@@ -38,12 +40,11 @@ class Result:
     lat: float
     lng: float
     precision: str  # exact | block | intersection | street | place
-    method: str     # e.g. "county address", "tiger range", "osm crossing"
-    place: str | None = None
+    method: str     # e.g. "county address", "tiger range", "osm crossing", "place 12"
 
 
 class Store(Protocol):
-    def known_place(self, applies_to: str, text: str) -> tuple[float, float, str | None] | None: ...
+    def places(self) -> list: ...
     def points(self, core: str, lo: int, hi: int) -> list[tuple[str, str, int, float, float]]: ...
     def segments(self, core: str) -> list[Segment]: ...
     def nodes(self, core: str) -> list[tuple[str, str, str, float, float]]: ...
@@ -137,9 +138,13 @@ class Resolver:
             yield lambda: self._street(street_key(loc.street))
 
     # ---- methods ----------------------------------------------------------------------------
+    @cached_property
+    def places(self) -> list[Place]:
+        return for_source(self.store.places(), self.applies_to)
+
     def _known(self, loc: ParsedLocation) -> Result | None:
-        hit = self.store.known_place(self.applies_to, loc.text)
-        return Result(hit[0], hit[1], "place", "known place", hit[2]) if hit else None
+        located, _ = matching(self.places, loc.text)
+        return Result(located.lat, located.lng, "place", f"place {located.id}") if located else None
 
     def _points(self, key: StreetKey, lo: int, hi: int, source: str):
         rows = [r for r in self.store.points(key.core, lo, hi) if r[0] == source]
