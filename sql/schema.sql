@@ -94,7 +94,16 @@ CREATE TABLE IF NOT EXISTS orange_locations (LIKE ucf_locations INCLUDING ALL);
 ALTER TABLE ucf_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
 ALTER TABLE orlando_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
 ALTER TABLE orange_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
-DROP VIEW IF EXISTS ucf_crimes_geo, orlando_calls_geo, orange_calls_geo;
+-- The views can only be dropped while upgrading from the old place column: dropping them on every
+-- setup would also drop the SELECT grants readers have on them.
+DO $upgrade$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_name IN ('ucf_locations', 'orlando_locations', 'orange_locations') AND column_name = 'place') THEN
+        DROP VIEW IF EXISTS ucf_crimes_geo, orlando_calls_geo, orange_calls_geo;
+    END IF;
+END
+$upgrade$;
 ALTER TABLE ucf_locations DROP COLUMN IF EXISTS place;
 ALTER TABLE orlando_locations DROP COLUMN IF EXISTS place;
 ALTER TABLE orange_locations DROP COLUMN IF EXISTS place;
