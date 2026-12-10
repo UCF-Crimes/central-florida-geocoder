@@ -1,7 +1,9 @@
-# ucfcrimes_geocoder
+# central-florida-geocoder
 
-Places UCF Police, Orlando PD and Orange County Sheriff's Office (OCSO) locations on the map, using
-reference data stored in our own database instead of an online geocoder.
+Places incident locations from Central Florida police and campus sources on the map, using reference data
+stored in our own database instead of an online geocoder. It currently handles the UCF Police daily crime log,
+Orlando PD and Orange County Sheriff's Office (OCSO) active calls; another source is a parser and an entry in
+`src/sources.py`.
 
 Importers store each location exactly as the source published it (`5500 BLOCK ESTABROOK WOODS DR`,
 `[5401 - 5550] PATRICIA DRIVE`, `GEMINI BLVD AND UNIVERSITY BLVD`). This job parses each new location and

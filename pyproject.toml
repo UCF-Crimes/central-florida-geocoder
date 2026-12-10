@@ -1,7 +1,7 @@
 [project]
-name = "ucfcrimes-geocoder"
+name = "central-florida-geocoder"
 version = "0.1.0"
-description = "Geocodes UCF, Orlando PD and OCSO locations from local reference data"
+description = "Geocodes Central Florida police and campus incident locations from local reference data"
 requires-python = ">=3.11"
 dependencies = [
     "psycopg[binary]>=3.2,<4",

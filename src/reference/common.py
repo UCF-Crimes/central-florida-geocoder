@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 # Orange County plus about 25 km on every side (Seminole, Osceola, Lake, Brevard, south Volusia).
 AREA = (28.08, -81.91, 29.05, -80.61)  # south, west, north, east
-USER_AGENT = "ucfcrimes-geocoder/1.0 (+https://github.com/UCF-Crimes)"
+USER_AGENT = "central-florida-geocoder/1.0 (+https://github.com/UCF-Crimes/central-florida-geocoder)"
 
 
 def fetch(url: str, data: dict | None = None, timeout: int = 300, attempts: int = 4) -> bytes:
