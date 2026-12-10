@@ -137,3 +137,18 @@ def test_corrected_intersection_must_be_a_crossing():
     assert res.precision == "intersection" and "CENTAURUS BLVD" in res.method
     no_crossing = ucf_full(segments=[("county", "ALAFAYA LN", seg)])
     assert no_crossing.resolve(parse_location("ALAFAYA/ CENTARUS")) is None
+
+
+def test_direction_after_the_cross_street_can_belong_to_the_first():
+    nodes = [("county", "TERRY AVE", "N", "n1", *NEAR), ("county", "AMELIA ST", "W", "n1", *NEAR)]
+    res = ucf_full(nodes=nodes).resolve(parse_location("TERRY / AMELIA N"))
+    assert res and res.precision == "intersection"
+
+
+def test_streets_that_nearly_meet_give_a_street_level_guess():
+    a = [("county", "ORION BLVD", "", "a1", 28.605, -81.200)]
+    b = [("county", "HOME RUN CT", "", "b1", 28.608, -81.200)]  # ~330 m away
+    res = ucf_full(nodes=a + b).resolve(parse_location("ORION BLVD AND HOME RUN CT"))
+    assert res.precision == "street" and "apart" in res.method
+    far = [("county", "HOME RUN CT", "", "b1", 28.620, -81.200)]  # ~1.7 km
+    assert ucf_full(nodes=a + far).resolve(parse_location("ORION BLVD AND HOME RUN CT")) is None
