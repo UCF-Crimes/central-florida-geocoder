@@ -14,7 +14,7 @@ from streets import parse_location
 logger = logging.getLogger(__name__)
 
 # Bump when parsing or resolving changes, so every stored location is redone on the next run.
-RULES = 4  # 2: places table; 3: hand-typed UCF addresses; 4: street aliases, more UCF spellings
+RULES = 5  # 2: places table; 3: hand-typed UCF addresses; 4: street aliases, more UCF spellings; 5: map names, number swaps
 # Locations that weren't found are retried after this many days, and right after any reference refresh.
 RETRY_DAYS = 14
 BATCH = 500
@@ -64,7 +64,7 @@ def run(connection, source: Source, redo: bool = False, locations: list[str] | N
             location, parsed.kind, parsed.number, parsed.number_hi, parsed.street, parsed.cross_street,
             parsed.display(), result.lat if result else None, result.lng if result else None,
             named.id if named else None, result.precision if result else None,
-            result.method if result else None, status, RULES,
+            result.method if result else None, status, RULES, result.name if result else None,
         ))
         if len(rows) >= BATCH:
             save(connection, source, rows)
@@ -82,14 +82,14 @@ def save(connection, source: Source, rows: list[tuple]) -> None:
         cur.executemany(
             f"""INSERT INTO {source.table}
                     (location, kind, number, number_hi, street, cross_street, display, lat, lng, place_id,
-                     precision, method, status, rules, geocoded_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                     precision, method, status, rules, map_name, geocoded_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                 ON CONFLICT (location) DO UPDATE SET
                     kind = EXCLUDED.kind, number = EXCLUDED.number, number_hi = EXCLUDED.number_hi,
                     street = EXCLUDED.street, cross_street = EXCLUDED.cross_street, display = EXCLUDED.display,
                     lat = EXCLUDED.lat, lng = EXCLUDED.lng, place_id = EXCLUDED.place_id, precision = EXCLUDED.precision,
                     method = EXCLUDED.method, status = EXCLUDED.status, rules = EXCLUDED.rules,
-                    geocoded_at = EXCLUDED.geocoded_at""",
+                    map_name = EXCLUDED.map_name, geocoded_at = EXCLUDED.geocoded_at""",
             rows,
         )
 

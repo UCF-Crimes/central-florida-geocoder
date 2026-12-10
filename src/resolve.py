@@ -27,6 +27,16 @@ from streets import STREET_TYPES, ParsedLocation, StreetKey, bare_name, looks_li
 
 CROSSING_SLACK_M = 30
 NEARBY_STREETS_M = 500  # UCF: an intersection whose streets don't meet in the map data, but come this close
+def swapped_digits(number: int) -> list[int]:
+    """The number with two neighbouring digits swapped (4021 -> 4201, 4012), no leading zeros."""
+    s, out = str(number), []
+    for i in range(len(s) - 1):
+        t = s[:i] + s[i + 1] + s[i] + s[i + 2:]
+        if t != s and t[0] != "0":
+            out.append(int(t))
+    return out
+
+
 _RANK = {"place": 0, "exact": 1, "block": 2, "intersection": 3, "street": 4}
 # The precision each kind of location can reach; anything worse is worth trying corrections for.
 _EXPECTED = {"address": "block", "block": "block", "intersection": "intersection", "street": "street"}
@@ -50,11 +60,12 @@ class Result:
     lng: float
     precision: str  # exact | block | intersection | street | place
     method: str     # e.g. "county address", "tiger range", "osm crossing", "place 12"
+    name: str | None = None  # the map data's name for what's at an exact address
 
 
 class Store(Protocol):
     def places(self) -> list: ...
-    def points(self, core: str, lo: int, hi: int) -> list[tuple[str, str, int, float, float]]: ...
+    def points(self, core: str, lo: int, hi: int) -> list[tuple[str, str, int, float, float, str | None]]: ...
     def segments(self, core: str) -> list[Segment]: ...
     def nodes(self, core: str) -> list[tuple[str, str, str, float, float]]: ...
     def street_cores(self) -> set[str]: ...
@@ -193,6 +204,8 @@ class Resolver:
                 continue
             if loc.kind == "intersection" and corrected.precision != "intersection":
                 continue  # a corrected intersection must be a real crossing, not one of its streets
+            if note.startswith("#") and corrected.precision != "exact":
+                continue  # a corrected house number must be a real address
             if result and (_RANK[corrected.precision] > _RANK[result.precision]
                            or (near and _RANK[corrected.precision] == _RANK[result.precision])):
                 continue
@@ -318,6 +331,9 @@ class Resolver:
         return names
 
     def _spellings(self, loc: ParsedLocation):
+        if loc.kind == "address" and loc.number is not None:
+            for number in swapped_digits(loc.number):  # 4021 EAST PLAZA DR for 4201
+                yield replace(loc, number=number), f"#{number}"
         streets = self._near_misses(loc.street) if loc.street else []
         crosses = self._near_misses(loc.cross_street) if loc.cross_street else []
         for name in streets:
@@ -369,8 +385,16 @@ class Resolver:
         for source in POINT_SOURCES:
             if rows := self._points(key, number, number, source):
                 best = min(rows, key=lambda r: self._near(r[3], r[4]))
-                return Result(best[3], best[4], "exact", f"{source} address")
+                return Result(best[3], best[4], "exact", f"{source} address", self._map_name(key, number, best))
         return None
+
+    def _map_name(self, key: StreetKey, number: int, at: tuple) -> str | None:
+        """OSM's name for what's at this address, if exactly one thing there is named (a plaza with
+        several shops at one number gets none) and it's the same spot (within 150 m)."""
+        named = [r for r in self._points(key, number, number, "osm")
+                 if r[5] and distance_m((r[3], r[4]), (at[3], at[4])) <= 150]
+        names = {r[5] for r in named}
+        return names.pop() if len(names) == 1 else None
 
     def _block_points(self, key: StreetKey, lo: int, hi: int) -> Result | None:
         for source in POINT_SOURCES:

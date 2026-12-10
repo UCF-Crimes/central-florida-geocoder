@@ -38,6 +38,14 @@ def download() -> dict:
     raise OSError(f"Every Overpass server failed: {error}")
 
 
+def place_name(tags: dict) -> str | None:
+    """What's at an address, if OSM names it: a business, hall or complex, not just the building's address."""
+    name = (tags.get("name") or "").strip()
+    if not name or name.split()[0].isdigit() or name.upper() == tags.get("addr:street", "").upper():
+        return None  # "4294 North Alafaya Trail" is an address, not a name
+    return name
+
+
 def build(data: dict):
     points, geometry, way_nodes = [], {}, {}
     for el in data["elements"]:
@@ -48,7 +56,7 @@ def build(data: dict):
             lng = el.get("lon", el.get("center", {}).get("lon"))
             if number.isdigit() and lat is not None:
                 key = street_key(tags["addr:street"])
-                points.append((int(number), key.core, key.dirs, lat, lng))
+                points.append((int(number), key.core, key.dirs, lat, lng, place_name(tags)))
         if el["type"] == "way" and "geometry" in el:
             names = [tags["name"]] + [tags[k] for k in ("alt_name", "official_name", "old_name", "ref") if k in tags]
             geometry[el["id"]] = (names, el["geometry"])
