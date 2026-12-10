@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS ref_address_points (
     lng         double precision NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ref_address_points_street ON ref_address_points (street_core, number);
+-- What's at the address, where the map data names it (OpenStreetMap's name tag: "McDonald's").
+ALTER TABLE ref_address_points ADD COLUMN IF NOT EXISTS name text;
 
 -- Street pieces with their shape and, where known, house-number range: county GIS, TIGER, OSM.
 CREATE TABLE IF NOT EXISTS ref_street_segments (
@@ -94,6 +96,10 @@ CREATE TABLE IF NOT EXISTS orange_locations (LIKE ucf_locations INCLUDING ALL);
 ALTER TABLE ucf_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
 ALTER TABLE orlando_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
 ALTER TABLE orange_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
+-- The map data's name for what's at the exact address (OpenStreetMap), shown when no place names it.
+ALTER TABLE ucf_locations ADD COLUMN IF NOT EXISTS map_name text;
+ALTER TABLE orlando_locations ADD COLUMN IF NOT EXISTS map_name text;
+ALTER TABLE orange_locations ADD COLUMN IF NOT EXISTS map_name text;
 -- The views can only be dropped while upgrading from the old place column: dropping them on every
 -- setup would also drop the SELECT grants readers have on them.
 DO $upgrade$

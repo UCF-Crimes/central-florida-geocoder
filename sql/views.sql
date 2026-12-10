@@ -8,7 +8,7 @@
 CREATE OR REPLACE VIEW ucf_crimes_geo AS
 SELECT c.case_id, c.title, c.disposition, c.campus, c.address, c.report_dt, c.start_dt, c.end_dt,
        l.lat, l.lng,
-       COALESCE(p.name, l.display, c.address) AS place,
+       COALESCE(p.name, l.map_name, l.display, c.address) AS place,
        l.display, l.precision, l.status
 FROM crimes c
 LEFT JOIN ucf_locations l ON l.location = c.address
@@ -16,14 +16,14 @@ LEFT JOIN places p ON p.id = l.place_id;
 
 CREATE OR REPLACE VIEW orlando_calls_geo AS
 SELECT r.incident, r.date AS time, r.description, r.location, r.district,
-       l.lat, l.lng, COALESCE(p.name, l.display, r.location) AS place, l.display, l.precision, l.status
+       l.lat, l.lng, COALESCE(p.name, l.map_name, l.display, r.location) AS place, l.display, l.precision, l.status
 FROM orlando_crimes r
 LEFT JOIN orlando_locations l ON l.location = r.location
 LEFT JOIN places p ON p.id = l.place_id;
 
 CREATE OR REPLACE VIEW orange_calls_geo AS
 SELECT r.incident, r.entrytime AS time, r.description, r.location, r.sector, r.zone, r.rd,
-       l.lat, l.lng, COALESCE(p.name, l.display, r.location) AS place, l.display, l.precision, l.status
+       l.lat, l.lng, COALESCE(p.name, l.map_name, l.display, r.location) AS place, l.display, l.precision, l.status
 FROM orange_crimes r
 LEFT JOIN orange_locations l ON l.location = r.location
 LEFT JOIN places p ON p.id = l.place_id;

@@ -152,3 +152,16 @@ def test_streets_that_nearly_meet_give_a_street_level_guess():
     assert res.precision == "street" and "apart" in res.method
     far = [("county", "HOME RUN CT", "", "b1", 28.620, -81.200)]  # ~1.7 km
     assert ucf_full(nodes=a + far).resolve(parse_location("ORION BLVD AND HOME RUN CT")) is None
+
+
+def test_swapped_house_number_digits():
+    pts = [("county", "PLZ DR", "E", 4201, *NEAR)]
+    res = ucf_full(points=pts).resolve(parse_location("4021 EAST PLAZA DR"))
+    assert res.precision == "exact" and "read as #4201" in res.method
+
+
+def test_swapped_number_must_be_a_real_address():
+    # no 4201 point: a block or street guess from a swapped number doesn't count
+    seg_only = ucf_full(points=[("county", "PLZ DR", "E", 4250, *NEAR)])
+    res = seg_only.resolve(parse_location("4021 EAST PLAZA DR"))
+    assert res is None or "#" not in res.method

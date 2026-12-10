@@ -123,6 +123,18 @@ The most specific place wins: `exact`, then the longest `contains`, then `fuzzy`
 
 `setup` loads a starting list (the monorepo's campus addresses and fixed coordinates) into an empty table only.
 
+## Names from the map data
+
+When a location is placed at an exact address and OpenStreetMap names what's there (`McDonald's`,
+`Millican Hall`), the location keeps that name in `map_name`. The views show a `places` name first,
+then the map name, then the address, so a hand-set name always wins and a wrong OSM name is fixed
+with a `places` row (or better, in OpenStreetMap). An address with several differently named things
+at one number gets no name. Names refresh with the monthly OSM reload.
+
+For UCF, a house number that isn't on the street but is with two neighbouring digits swapped
+(`4021 EAST PLAZA DR` for 4201) is read as that address, but only when it's a real address near an
+Orlando-area campus. The method says so: `county address, read as #4201`.
+
 ## Street aliases
 
 `street_aliases` holds street names a source uses that no map has, and the street they mean. It's data,

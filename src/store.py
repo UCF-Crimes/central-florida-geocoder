@@ -41,7 +41,7 @@ class SqlStore:
     def points(self, core, lo, hi):
         with self.connection.cursor() as cur:
             cur.execute(
-                "SELECT source, street_dirs, number, lat, lng FROM ref_address_points"
+                "SELECT source, street_dirs, number, lat, lng, name FROM ref_address_points"
                 " WHERE street_core = %s AND number BETWEEN %s AND %s",
                 (core, lo, hi),
             )
@@ -66,8 +66,8 @@ class MemoryStore:
 
     def __init__(self, points=(), segments=(), nodes=(), places=(), aliases=()):
         self._points = defaultdict(list)
-        for source, core, dirs, number, lat, lng in points:
-            self._points[core].append((source, dirs, number, lat, lng))
+        for source, core, dirs, number, lat, lng, *name in points:
+            self._points[core].append((source, dirs, number, lat, lng, name[0] if name else None))
         self._segments = defaultdict(list)
         for source, core, seg in segments:
             self._segments[core].append(seg)

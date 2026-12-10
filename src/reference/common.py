@@ -44,9 +44,9 @@ def replace_source(connection, source: str, points=(), segments=(), nodes=(), no
     with connection.transaction(), connection.cursor() as cur:
         for table in ("ref_address_points", "ref_street_segments", "ref_street_nodes"):
             cur.execute(f"DELETE FROM {table} WHERE source = %s", (source,))
-        with cur.copy("COPY ref_address_points (source, number, street_core, street_dirs, lat, lng) FROM STDIN") as copy:
-            for row in points:
-                copy.write_row((source, *row))
+        with cur.copy("COPY ref_address_points (source, number, street_core, street_dirs, lat, lng, name) FROM STDIN") as copy:
+            for row in points:  # (number, core, dirs, lat, lng[, name])
+                copy.write_row((source, *row, *([None] * (6 - len(row)))))
         with cur.copy("COPY ref_street_segments (source, street_core, street_dirs, number_lo, number_hi, lats, lngs) FROM STDIN") as copy:
             for row in segments:
                 copy.write_row((source, *row))
