@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 # Bump when parsing or resolving changes, so every stored location is redone on the next run.
 RULES = 1
-# Locations that weren't found are retried after this many days (reference data improves).
+# Locations that weren't found are retried after this many days, and right after any reference refresh.
 RETRY_DAYS = 14
 BATCH = 500
 
@@ -27,7 +27,10 @@ def pending(connection, source: Source, redo: bool) -> list[str]:
                 LEFT JOIN {source.table} l ON l.location = r.{source.raw_column}
                 WHERE r.{source.raw_column} IS NOT NULL
                   AND (%s OR l.location IS NULL OR l.rules < %s
-                       OR (l.status = 'not_found' AND l.geocoded_at < now() - make_interval(days => %s)))""",
+                       OR (l.status = 'not_found' AND l.geocoded_at < now() - make_interval(days => %s))
+                       -- after a reference refresh, recheck what newer data could improve
+                       OR ((l.status = 'not_found' OR l.precision = 'street')
+                           AND l.geocoded_at < (SELECT max(loaded_at) FROM ref_loads)))""",
             (redo, RULES, RETRY_DAYS),
         )
         return [row[0] for row in cur.fetchall()]

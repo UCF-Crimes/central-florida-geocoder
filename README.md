@@ -19,6 +19,27 @@ coordinates, how precise they are and which method found them. Readers join thei
 | [Census TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) address ranges | house-number ranges for streets OSM has no numbers for | Orange, Seminole, Osceola, Lake, Brevard, Volusia |
 | `known_places` | our own list: campus lots and buildings, landmarks, corrections | anywhere |
 
+## Where the reference data comes from, and keeping it current
+
+Geocoding never calls an online service: each lookup reads only the `ref_*` tables in our database.
+Those tables are filled by `uv run src reference`, which downloads each source in bulk:
+
+| Source | Downloaded from | How | Changes | Suggested refresh |
+|---|---|---|---|---|
+| County GIS | Orange County's ArcGIS map service | its query API, paged (~1,100 requests, ~3 min) | new subdivisions and readdressing | monthly |
+| OpenStreetMap | Overpass API | one request for the whole area | constant small edits | monthly |
+| TIGER/Line | census.gov | six zip files, one per county | once a year | yearly (monthly is harmless) |
+
+Nothing refreshes by itself: schedule `uv run src reference all` (for example a monthly systemd timer).
+
+A refresh replaces one source's rows in a single transaction, so a failed or partial download leaves the
+previous data in place and geocoding carries on with it. `ref_loads` records when each source was last
+loaded and how many rows it has.
+
+After a refresh, the next `geocode` run rechecks every location that wasn't found or was only placed at
+street level, since the new data may place it better. Locations already placed at an address, block or
+intersection are kept; run `geocode --redo` to redo everything.
+
 ## How a location is placed
 
 1. **Known place**, e.g. `B8 PARKING LOT`.
@@ -63,5 +84,5 @@ uv run src geocode all               # every new or due location
 uv run pytest
 ```
 
-`geocode` runs right after each import, for that source (`uv run src geocode orlando`), and `reference all`
-once a month. Logs go to stderr, at journal priorities under systemd.
+Run `geocode` right after each import, for that source (`uv run src geocode orlando`), and `reference all`
+once a month (see above). Neither runs on its own. Logs go to stderr, at journal priorities under systemd.
