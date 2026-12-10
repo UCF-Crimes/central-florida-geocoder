@@ -73,16 +73,29 @@ Measured over every location in the database in December 2026:
 For UCF, county points are a median 26 m from the coordinates the monorepo stored with Google.
 Most of the UCF locations still not placed are campus lots and buildings for `known_places`.
 
+## When it runs
+
+Geocoding is triggered by the database, not by a schedule. `setup` adds statement-level triggers to the raw
+tables (`crimes`, `orlando_crimes`, `orange_crimes`): whenever rows are inserted, or a row's location
+changes, the trigger sends `NOTIFY geocode, '<source>'`. The trigger does nothing else, so imports stay fast
+and can't fail because of it.
+
+`uv run src listen` runs as a service, waits for those notifications and geocodes that source's new
+locations, usually within a few seconds of the rows being saved. It doesn't matter which program wrote them.
+Notifications sent while the service is down are lost, so it also checks every source when it starts and
+every 10 minutes, and it reconnects on its own if the database restarts.
+
+For the UCF crime log this means a case loaded at 00:05 has its coordinates well before the 00:10 post.
+
 ## Running it
 
 ```sh
 cp config.example.ini config.ini     # database connection
 uv sync
-uv run src setup                     # tables and starting known places
+uv run src setup                     # tables, starting known places and triggers (needs the raw tables' owner)
 uv run src reference all             # county (~3 min), TIGER, OSM
-uv run src geocode all               # every new or due location
+uv run src listen                    # the service; or `geocode [ucf|orlando|orange|all]` for a one-off run
 uv run pytest
 ```
 
-Run `geocode` right after each import, for that source (`uv run src geocode orlando`), and `reference all`
-once a month (see above). Neither runs on its own. Logs go to stderr, at journal priorities under systemd.
+Schedule `reference all` monthly (see above). Logs go to stderr, at journal priorities under systemd.

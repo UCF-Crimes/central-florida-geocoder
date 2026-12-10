@@ -3,6 +3,7 @@
   uv run src setup                         create the tables and the starting known places
   uv run src reference [county|tiger|osm|all]   (re)load reference data
   uv run src geocode [ucf|orlando|orange|all] [--redo]
+  uv run src listen                        run as a service: geocode as soon as rows arrive
 """
 
 import argparse
@@ -14,6 +15,7 @@ from pathlib import Path
 import psycopg
 
 import geocode
+import listen
 from logging_setup import setup_logging
 from reference import county, osm, tiger
 from sources import SOURCES
@@ -45,15 +47,20 @@ def main(argv=None) -> int:
     geo = sub.add_parser("geocode", help="geocode new or due locations")
     geo.add_argument("source", nargs="?", default="all", choices=(*SOURCES, "all"))
     geo.add_argument("--redo", action="store_true", help="redo every location, not just new or due ones")
+    sub.add_parser("listen", help="run as a service, geocoding when the triggers report new rows")
     options = parser.parse_args(argv)
     setup_logging()
+
+    if options.command == "listen":
+        listen.serve(lambda: connect(options.config), lambda conn, name: geocode.run(conn, SOURCES[name]), tuple(SOURCES))
+        return 0
 
     try:
         with connect(options.config) as connection:
             if options.command == "setup":
-                for name in ("schema.sql", "known_places.sql"):
+                for name in ("schema.sql", "known_places.sql", "triggers.sql"):
                     connection.execute((ROOT / "sql" / name).read_text())
-                logger.info("Tables and known places are set up")
+                logger.info("Tables, known places and triggers are set up")
             elif options.command == "reference":
                 for name in REFERENCE if options.which == "all" else (options.which,):
                     REFERENCE[name].load(connection)
