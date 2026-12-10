@@ -17,7 +17,7 @@ coordinates, how precise they are and which method found them. Readers join thei
 | [Orange County GIS](https://ocgis4.ocfl.net/arcgis/rest/services/AGOL_Open_Data/MapServer) | every official address point; street segments with house-number ranges | Orange County, including Orlando |
 | [OpenStreetMap](https://www.openstreetmap.org) (Overpass API) | addresses, named streets, shared nodes where streets cross | Orange County plus ~25 km on every side |
 | [Census TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) address ranges | house-number ranges for streets OSM has no numbers for | Orange, Seminole, Osceola, Lake, Brevard, Volusia |
-| `known_places` | our own list: campus lots and buildings, landmarks, corrections | anywhere |
+| `places` | our own list: campus lots and buildings, landmarks, corrections (see below) | anywhere |
 
 ## Where the reference data comes from, and keeping it current
 
@@ -71,7 +71,41 @@ Measured over every location in the database in December 2026:
 | UCF | 2,877 | 0% | 90.2% | exact address (65%), intersection (11%) |
 
 For UCF, county points are a median 26 m from the coordinates the monorepo stored with Google.
-Most of the UCF locations still not placed are campus lots and buildings for `known_places`.
+Most of the UCF locations still not placed are campus lots and buildings to add to `places`.
+
+## Places: names and corrections
+
+The `places` table is the hand-maintained list, edited with SQL; nothing in this repo needs to change.
+Each row has a `pattern`, a `match` rule and a name, coordinates, or both:
+
+| match | matches when | use it for |
+|---|---|---|
+| `exact` | the cleaned location text equals the pattern | fixing one location |
+| `contains` | the pattern appears in it | lots and codes like `B8` |
+| `fuzzy` | every word of the pattern is within one typo of a word in it, house numbers equal | campus addresses (`12491 UNIVERSITY BLVD` → Garage A) |
+
+The most specific place wins: `exact`, then the longest `contains`, then `fuzzy` in table order.
+`applies_to` limits a place to `ucf`, `orlando` or `orange` (NULL: all).
+
+- **Names** are looked up when the views are read, so `UPDATE places SET name = ...` shows everywhere at once.
+- **Coordinates** on a place override the reference data for matching locations.
+- Adding, deleting or changing a place's pattern, match or coordinates notifies the geocoder, which
+  relinks names and redoes the affected locations within seconds.
+
+`setup` loads a starting list (the monorepo's campus addresses and fixed coordinates) into an empty table only.
+
+## Reading the results
+
+Readers use the views, not the location tables:
+
+| View | Rows |
+|---|---|
+| `ucf_crimes_geo` | every UCF case with `lat`, `lng` and `place` (the text to show: a place name, else the address) |
+| `orlando_calls_geo`, `orange_calls_geo` | every call with `time`, `lat`, `lng` and `place` |
+
+UCF cases the geocoder hasn't placed yet fall back to the coordinates and place stored on `crimes` by
+the old loader; that fallback lives only in the view. Grant readers `SELECT` on the views (and on
+`places` to list names).
 
 ## When it runs
 
@@ -92,7 +126,7 @@ For the UCF crime log this means a case loaded at 00:05 has its coordinates well
 ```sh
 cp config.example.ini config.ini     # database connection
 uv sync
-uv run src setup                     # tables, starting known places and triggers (needs the raw tables' owner)
+uv run src setup                     # tables, starting places, views and triggers (triggers need the raw tables' owner)
 uv run src reference all             # county (~3 min), TIGER, OSM
 uv run src listen                    # the service; or `geocode [ucf|orlando|orange|all]` for a one-off run
 uv run pytest

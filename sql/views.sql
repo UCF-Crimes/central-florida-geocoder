@@ -1,0 +1,29 @@
+-- What readers (the Discord bot, social posting, the website) use: each record with its coordinates
+-- and the text to show for its location. Names come from places when read, so renames show at once.
+-- Until the geocoder places every UCF location, cases it couldn't place fall back to the
+-- coordinates and place name stored on crimes by the old loader; drop that fallback here when
+-- those columns go. Grant readers SELECT on these views (and places, for listing names).
+
+CREATE OR REPLACE VIEW ucf_crimes_geo AS
+SELECT c.case_id, c.title, c.disposition, c.campus, c.address, c.report_dt, c.start_dt, c.end_dt,
+       COALESCE(l.lat, c.lat) AS lat,
+       COALESCE(l.lng, c.lng) AS lng,
+       COALESCE(p.name, c.place, l.display, c.address) AS place,
+       l.display, l.precision, l.status
+FROM crimes c
+LEFT JOIN ucf_locations l ON l.location = c.address
+LEFT JOIN places p ON p.id = l.place_id;
+
+CREATE OR REPLACE VIEW orlando_calls_geo AS
+SELECT r.incident, r.date AS time, r.description, r.location, r.district,
+       l.lat, l.lng, COALESCE(p.name, l.display, r.location) AS place, l.display, l.precision, l.status
+FROM orlando_crimes r
+LEFT JOIN orlando_locations l ON l.location = r.location
+LEFT JOIN places p ON p.id = l.place_id;
+
+CREATE OR REPLACE VIEW orange_calls_geo AS
+SELECT r.incident, r.entrytime AS time, r.description, r.location, r.sector, r.zone, r.rd,
+       l.lat, l.lng, COALESCE(p.name, l.display, r.location) AS place, l.display, l.precision, l.status
+FROM orange_crimes r
+LEFT JOIN orange_locations l ON l.location = r.location
+LEFT JOIN places p ON p.id = l.place_id;

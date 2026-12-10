@@ -27,11 +27,10 @@ class Source:
     bounds: tuple[float, float, float, float]
     anchors: tuple[tuple[float, float], ...] = ()
     street_radius_m: float | None = None  # see Resolver
-    place_names: bool = False  # name locations from data/ucf_place_names.json
 
 
 SOURCES = {
-    "ucf": Source("ucf", "crimes", "address", "ucf_locations", UCF_AREA, UCF_CAMPUSES, 3000, place_names=True),
+    "ucf": Source("ucf", "crimes", "address", "ucf_locations", UCF_AREA, UCF_CAMPUSES, 3000),
     "orlando": Source("orlando", "orlando_crimes", "location", "orlando_locations", CENTRAL_FLORIDA),
     "orange": Source("orange", "orange_crimes", "location", "orange_locations", CENTRAL_FLORIDA),
 }

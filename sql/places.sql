@@ -1,0 +1,131 @@
+-- Starting places, loaded only into an empty table, so rows you change or delete stay that way.
+-- Coordinates only: the monorepo geocoder's KEY_PHRASES. Names only: the monorepo's locations.json.
+INSERT INTO places (applies_to, pattern, match, name, lat, lng, note)
+SELECT * FROM (VALUES
+    (NULL, 'B8', 'contains', NULL, 28.5939606, -81.2014182, 'monorepo KEY_PHRASES'),
+    (NULL, '36 PINE ST W', 'contains', NULL, 28.5412345, -81.379736, 'monorepo KEY_PHRASES'),
+    (NULL, 'ON CAMPUS', 'contains', NULL, 28.6024367, -81.2000568, 'monorepo KEY_PHRASES'),
+    (NULL, 'PLAZA DR E', 'contains', NULL, 28.6069698, -81.1967868, 'monorepo KEY_PHRASES'),
+    (NULL, 'PLAZA DR W', 'contains', NULL, 28.6074074, -81.1980356, 'monorepo KEY_PHRASES'),
+    (NULL, 'GEMINI/SCORPIUS', 'contains', NULL, 28.6018854, -81.1944728, 'monorepo KEY_PHRASES'),
+    (NULL, 'KINGS KNIGHT', 'contains', NULL, 28.6104158, -81.2154757, 'monorepo KEY_PHRASES'),
+    (NULL, 'KROSSING', 'contains', NULL, 28.6113891, -81.2113697, 'monorepo KEY_PHRASES'),
+    (NULL, '410 TERRY AVE N', 'contains', NULL, 28.537944, -81.386917, 'monorepo KEY_PHRASES'),
+    ('ucf', '4000 CENTRAL FLORIDA BLVD', 'fuzzy', 'UCF Main Campus', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4000 UNIVERSITY BLVD', 'fuzzy', 'UCF Main Campus', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12491 UNIVERSITY BLVD', 'fuzzy', 'Garage A', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4799 HYDRA LN', 'fuzzy', 'Garage B', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12998 GEMINI BLVD', 'fuzzy', 'Garage C', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12898 NORTH GEMINI BLVD', 'fuzzy', 'Garage D', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4220 MENSA LN', 'fuzzy', 'Garage E', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4403 KNIGHTS VICTORY WAY', 'fuzzy', 'Garage F', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4282 WEST PLAZA DR', 'fuzzy', 'Garage G', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12638 GEMINI BLVD', 'fuzzy', 'Garage H', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4277 GEMINI BLVD WEST', 'fuzzy', 'Garage I', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3820 LIBRA DR', 'fuzzy', 'Libra Garage', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3740 LIBRA DR', 'fuzzy', 'Nike 101', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3732 LIBRA DR', 'fuzzy', 'Nike 102', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3724 LIBRA DR', 'fuzzy', 'Nike 103', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3708 LIBRA DR', 'fuzzy', 'Nike 106', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3700 LIBRA DR', 'fuzzy', 'Nike 107', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'LOT B15', 'fuzzy', 'Nike Parking Lot', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4139 URSA MINOR ST', 'fuzzy', 'Hercules 108', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4125 URSA MINOR ST', 'fuzzy', 'Hercules 109', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4120 URSA MINOR ST', 'fuzzy', 'Hercules 113', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'B8 LOT', 'fuzzy', 'Hercules Parking Lot', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3676 LIBRA DR', 'fuzzy', 'Neptune 156', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4120 PYXIS LN', 'fuzzy', 'Apollo Lake Hall', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4024 LIBRA DR', 'fuzzy', 'Libra Citrus Hall', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4032 LIBRA DR', 'fuzzy', 'Libra Orange Hall', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4008 LIBRA DR', 'fuzzy', 'Libra Seminole Hall', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12612 GEMINI BLVD NORTH', 'fuzzy', 'Lake Claire Building 55', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12600 GEMINI BLVD NORTH', 'fuzzy', 'Lake Claire Building 57', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12544 GEMINI BLVD NORTH', 'fuzzy', 'Lake Claire Building 70', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12580 GEMINI BLVD NORTH', 'fuzzy', 'Lake Claire Apartments', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4274 PLAZA DR WEST', 'fuzzy', 'Tower 1', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4290 WEST PLAZA DR', 'fuzzy', 'Tower 2', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4167 MENSA LN', 'fuzzy', 'Tower 3', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4291 MENSA LN', 'fuzzy', 'Tower 4', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4144 GREEK PARK DR', 'fuzzy', 'Chi Omega', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4304 GREEK PARK DR', 'fuzzy', 'Pi Beta Phi', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4465 KNIGHTS VICTORY WAY', 'fuzzy', 'FBC Mortgage Stadium', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4465 KNIGHTS VCITORY WAY', 'fuzzy', 'FBC Mortgage Stadium', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12777 GEMINI BLVD', 'fuzzy', 'Addition Arena', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12701 SCHOLARSHIP DR', 'fuzzy', 'Barbara Ying Center', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4123 PICTOR LN', 'fuzzy', 'UCF Alumni Center', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4233 PLAZA DR EAST', 'fuzzy', 'Burger U.', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12424 RESEARCH PKWY', 'fuzzy', 'Central Florida Research Park', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4336 SCORPIUS ST', 'fuzzy', 'College of Business Administration', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12744 PEGASUS DR', 'fuzzy', 'College of Business Administration II', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12494 UNIVERSITY BLVD', 'fuzzy', 'College of Community Innovation and Education', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4090 LIBRA DR', 'fuzzy', 'CAPS Building', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12820 GEMINI BLVD', 'fuzzy', 'Chick-Fil-A at Academic Village', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12601 AQUARIUS AGORA DR', 'fuzzy', 'Classroom Building I', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4303 SCORPIUS ST', 'fuzzy', 'CREOL, College of Optics and Photonics', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4304 SCORPIUS ST', 'fuzzy', 'CREOL, College of Optics and Photonics', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4250 WEST PLAZA DR', 'fuzzy', 'Domino''s Pizza at Knights Plaza', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12585 GEMINI BLVD SOUTH', 'fuzzy', 'Duke Energy Welcome Center', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12805 PEGASUS DR', 'fuzzy', 'College of Health Sciences', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12701 PEGASUS DR', 'fuzzy', 'John C. Hitt Library', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12795 AQUARIUS AGORA DR', 'fuzzy', 'John T. Washington Center Breezeway', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12550 GEMINI BLVD NORTH', 'fuzzy', 'Lake Claire Pavillion', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4328 SCORPIUS ST', 'fuzzy', 'L3Harris Building', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4393 ANDROMEDA LOOP NORTH', 'fuzzy', 'Mathematical Sciences Building', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'MEMORY MALL', 'fuzzy', 'Memory Mall', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4365 ANDROMEDA LOOP NORTH', 'fuzzy', 'Millican Hall', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'PYXIS LN', 'fuzzy', 'near Apollo Community', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'GEMINI BLVD EAST', 'fuzzy', 'near UCF Arboretum', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12715 PEGASUS', 'fuzzy', 'Student Union', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12704 PEGASUS', 'fuzzy', 'Tech Commons', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '4356 SCORPIUS ST', 'fuzzy', 'UCF Global', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12370 LEO LN', 'fuzzy', 'UCF/LYNX Transit Loop', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12800 GEMINI BLVD NORTH', 'fuzzy', 'near Addition Arena', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12800 GEMINI BLVD WEST', 'fuzzy', 'near Garage A', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'GEMINI BLVD SOUTH', 'fuzzy', 'near UCF Gym', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3925 LOCKWOOD BLVD', 'fuzzy', 'NorthView', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12800 GEMINI BLVD', 'fuzzy', 'UCF Gym', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3987 LIBRA DR', 'fuzzy', 'UCF Water Tower', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12722 RESEARCH PKWY', 'fuzzy', 'Biomolecular Research Annex', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '12100 CHALLENGER PKWY', 'fuzzy', 'Bouce House Social Eats', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3528 PERSEUS LOOP', 'fuzzy', 'Facilities Operations', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3610 LIBRA DR', 'fuzzy', 'UCFPD', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3000 NORTH ALAFAYA TRAIL', 'fuzzy', 'Walgreens on Alafaya Trl', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'KNIGHT WAY', 'fuzzy', 'Knights Circle', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'KROSSING', 'fuzzy', 'Knights Circle', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'GOLDEN KNIGHT CIR', 'fuzzy', 'Knights Circle', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'BLACK KNIGHT DR', 'fuzzy', 'Knights Circle', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'COLLEGE KNIGHT CT', 'fuzzy', 'The Pointe at Central', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'COLLEGE PARK TRAIL', 'fuzzy', 'The Pointe at Central', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'NORTH GOLDENROD RD', 'fuzzy', 'Cranes Landing', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '3600 KHAYYAM AVE', 'fuzzy', 'Phi Delta Theta', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '11448 UNIVERSITY BLVD', 'fuzzy', 'Knight Library', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'AMELIA ST WEST', 'fuzzy', 'Amelia Parking Garage', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '514 LIVINGSTON ST', 'fuzzy', 'Dr. Philips Academic Commons', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '528 LIVINGSTON ST', 'fuzzy', 'Dr. Philips Academic Commons', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '9907 UNIVERSAL BLVD', 'fuzzy', 'Rosen College Apartments', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '480 TERRY AVE NORTH', 'fuzzy', 'The Julian', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '401 LIVINGSTON ST WEST', 'fuzzy', 'Bob Carr Theater', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '601 LIVINGSTON ST', 'fuzzy', 'UnionWest Student Living', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '609 LIVINGSTON ST', 'fuzzy', 'Subway at UnionWest', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', 'PARRAMORE', 'fuzzy', 'Parramore Parking Garage', NULL, NULL, 'monorepo locations.json'),
+    ('ucf', '36 PINE ST WEST', 'fuzzy', 'UCF Executive Development Center', NULL, NULL, 'monorepo locations.json')
+) AS seed (applies_to, pattern, match, name, lat, lng, note)
+WHERE NOT EXISTS (SELECT 1 FROM places);
+
+-- Tell the geocoder when places change in a way that can change which locations they apply to or
+-- where they are. Renames alone need nothing: the views look names up when they're read.
+CREATE OR REPLACE FUNCTION notify_places() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('geocode', 'places');
+    RETURN NULL;
+END
+$$;
+DROP TRIGGER IF EXISTS places_changed ON places;
+DROP TRIGGER IF EXISTS places_updated ON places;
+CREATE TRIGGER places_changed AFTER INSERT OR DELETE OR TRUNCATE ON places
+    FOR EACH STATEMENT EXECUTE FUNCTION notify_places();
+CREATE TRIGGER places_updated AFTER UPDATE ON places FOR EACH ROW
+    WHEN (OLD.applies_to IS DISTINCT FROM NEW.applies_to OR OLD.pattern IS DISTINCT FROM NEW.pattern
+          OR OLD.match IS DISTINCT FROM NEW.match OR OLD.lat IS DISTINCT FROM NEW.lat
+          OR OLD.lng IS DISTINCT FROM NEW.lng OR (OLD.name IS NULL) <> (NEW.name IS NULL))
+    EXECUTE FUNCTION notify_places();

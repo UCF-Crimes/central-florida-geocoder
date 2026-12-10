@@ -44,19 +44,28 @@ CREATE TABLE IF NOT EXISTS ref_loads (
     note      text
 );
 
--- Hand-maintained places: campus lots and buildings, airport codes, corrections.
--- applies_to is ucf, orlando, orange, or NULL for every source; pattern matches the cleaned
--- location text exactly, or as a substring when is_substring.
-CREATE TABLE IF NOT EXISTS known_places (
-    id           serial PRIMARY KEY,
-    applies_to   text,
-    pattern      text NOT NULL,
-    is_substring boolean NOT NULL DEFAULT false,
-    lat          double precision NOT NULL,
-    lng          double precision NOT NULL,
-    place        text,
-    note         text,
-    UNIQUE (applies_to, pattern)
+-- Hand-maintained places: campus lots and buildings, landmarks, corrections. Edit them with SQL;
+-- the geocoder picks up changes by itself (see places.sql). A row can carry a name, coordinates, or both:
+--   name only:          locations matching the pattern show this name; their coordinates still come
+--                       from the reference data. Renaming takes effect at once through the views.
+--   coordinates:        locations matching the pattern are placed here, before any reference data.
+-- match:  exact     the cleaned location text equals pattern (for fixing one location)
+--         contains  pattern appears anywhere in it
+--         fuzzy     every word of pattern is within one typo of a word in it, in any order, and
+--                   house numbers match exactly (the monorepo's campus address matching)
+-- applies_to: ucf, orlando, orange, or NULL for every source.
+CREATE TABLE IF NOT EXISTS places (
+    id          serial PRIMARY KEY,
+    applies_to  text,
+    pattern     text NOT NULL,
+    match       text NOT NULL CHECK (match IN ('exact', 'contains', 'fuzzy')),
+    name        text,
+    lat         double precision,
+    lng         double precision,
+    note        text,
+    CHECK ((lat IS NULL) = (lng IS NULL)),
+    CHECK (name IS NOT NULL OR lat IS NOT NULL),
+    UNIQUE NULLS NOT DISTINCT (applies_to, pattern, match)
 );
 
 -- One table per source, keyed by the location exactly as the source published it.
@@ -71,7 +80,6 @@ CREATE TABLE IF NOT EXISTS ucf_locations (
     display      text,
     lat          double precision,
     lng          double precision,
-    place        text,
     precision    text,
     method       text,
     status       text NOT NULL,
@@ -80,3 +88,14 @@ CREATE TABLE IF NOT EXISTS ucf_locations (
 );
 CREATE TABLE IF NOT EXISTS orlando_locations (LIKE ucf_locations INCLUDING ALL);
 CREATE TABLE IF NOT EXISTS orange_locations (LIKE ucf_locations INCLUDING ALL);
+
+-- Each location links to the place whose name it shows (method "place <id>" when a place also set
+-- its coordinates). Upgrades older tables, which stored a copy of the name and used known_places.
+ALTER TABLE ucf_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
+ALTER TABLE orlando_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
+ALTER TABLE orange_locations ADD COLUMN IF NOT EXISTS place_id integer REFERENCES places (id) ON DELETE SET NULL;
+DROP VIEW IF EXISTS ucf_crimes_geo, orlando_calls_geo, orange_calls_geo;
+ALTER TABLE ucf_locations DROP COLUMN IF EXISTS place;
+ALTER TABLE orlando_locations DROP COLUMN IF EXISTS place;
+ALTER TABLE orange_locations DROP COLUMN IF EXISTS place;
+DROP TABLE IF EXISTS known_places;

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from functools import lru_cache
 
+from places import Place
 from resolve import Segment
 
 
@@ -17,15 +18,12 @@ class SqlStore:
         self.segments = lru_cache(maxsize=4096)(self._segments)
         self.nodes = lru_cache(maxsize=4096)(self._nodes)
 
-    def known_place(self, applies_to, text):
+    def places(self):
         if self._places is None:
             with self.connection.cursor() as cur:
-                cur.execute("SELECT applies_to, pattern, is_substring, lat, lng, place FROM known_places ORDER BY length(pattern) DESC")
-                self._places = cur.fetchall()
-        for scope, pattern, is_substring, lat, lng, place in self._places:
-            if scope in (None, applies_to) and (text == pattern or (is_substring and pattern in text)):
-                return lat, lng, place
-        return None
+                cur.execute("SELECT id, applies_to, pattern, match, name, lat, lng FROM places")
+                self._places = [Place(*row) for row in cur.fetchall()]
+        return self._places
 
     def points(self, core, lo, hi):
         with self.connection.cursor() as cur:
@@ -63,13 +61,10 @@ class MemoryStore:
         self._nodes = defaultdict(list)
         for source, core, dirs, node, lat, lng in nodes:
             self._nodes[core].append((source, dirs, node, lat, lng))
-        self._places = sorted(places, key=lambda p: -len(p[1]))
+        self._places = list(places)
 
-    def known_place(self, applies_to, text):
-        for scope, pattern, is_substring, lat, lng, place in self._places:
-            if scope in (None, applies_to) and (text == pattern or (is_substring and pattern in text)):
-                return lat, lng, place
-        return None
+    def places(self):
+        return self._places
 
     def points(self, core, lo, hi):
         return [r for r in self._points.get(core, []) if lo <= r[2] <= hi]

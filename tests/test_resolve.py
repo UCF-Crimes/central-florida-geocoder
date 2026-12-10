@@ -1,6 +1,7 @@
 import pytest
 
 from resolve import Resolver, Segment, interpolate, matching_dirs
+from places import Place
 from store import MemoryStore
 from streets import parse_location
 
@@ -41,10 +42,17 @@ def test_out_of_area_result_is_rejected():
     assert r.resolve(parse_location("100 MAIN ST")) is None
 
 
-def test_known_place_first():
-    r = resolver(places=[(None, "B8", True, 28.59, -81.2, "Lot B8")], points=[("county", "B8", "", 1, 28.0, -81.0)])
+def test_place_with_coordinates_comes_first():
+    r = resolver(places=[Place(7, None, "B8", "contains", "Lot B8", 28.59, -81.2)],
+                 points=[("county", "B8", "", 1, 28.0, -81.0)])
     res = r.resolve(parse_location("B8 PARKING LOT"))
-    assert (res.place, res.precision) == ("Lot B8", "place")
+    assert (res.precision, res.method, res.lat) == ("place", "place 7", 28.59)
+
+
+def test_name_only_place_doesnt_move_the_point():
+    r = resolver(places=[Place(1, "orange", "100 MAIN ST", "exact", "City Hall")],
+                 points=[("county", "MAIN ST", "", 100, 28.5, -81.3)])
+    assert r.resolve(parse_location("100 MAIN ST")).method == "county address"
 
 
 def test_direction_rules():
