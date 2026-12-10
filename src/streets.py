@@ -27,6 +27,8 @@ STREET_TYPES = {
     "PATH": "PATH", "PIKE": "PIKE", "ALLEY": "ALY", "ALY": "ALY", "EXPRESSWAY": "EXPY", "EXPY": "EXPY",
     "TURNPIKE": "TPKE", "TPKE": "TPKE", "BEND": "BND", "BND": "BND", "PASS": "PASS", "WALK": "WALK",
 }
+# Words the UCF log abbreviates that the map data spells out.
+WORDS = {"FL": "FLORIDA", "MT": "MOUNT", "FT": "FORT"}
 ORDINALS = {
     "FIRST": "1ST", "SECOND": "2ND", "THIRD": "3RD", "FOURTH": "4TH", "FIFTH": "5TH",
     "SIXTH": "6TH", "SEVENTH": "7TH", "EIGHTH": "8TH", "NINTH": "9TH", "TENTH": "10TH",
@@ -52,7 +54,7 @@ class StreetKey:
 
 
 def clean(text: str | None) -> str:
-    text = (text or "").upper().replace("\xa0", " ")
+    text = (text or "").upper().replace("\xa0", " ").replace("'", "").replace("\u2019", "")
     return re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9 /&\-\[\]]", " ", text)).strip()
 
 
@@ -67,7 +69,15 @@ def street_key(name: str | None) -> StreetKey:
         dirs.add(DIRECTIONS[tokens.pop(0)])
     if len(tokens) > 1 and tokens[-1] in DIRECTIONS:
         dirs.add(DIRECTIONS[tokens.pop()])
-    tokens = [ORDINALS.get(t, STREET_TYPES.get(t, t)) for t in tokens]
+    # The same street type twice (RESEARCH PKWY PKWY, PARRAMORE AV AVE). Different types in a row
+    # are usually part of the name: HOME RUN CT, VISTA COVE LN.
+    while len(tokens) > 2 and tokens[-1] in STREET_TYPES and STREET_TYPES.get(tokens[-2]) == STREET_TYPES[tokens[-1]]:
+        tokens.pop()
+    # A direction just before the street type, as the UCF log sometimes writes it: GEMINI N BLVD.
+    # Only one-letter directions: in NONA WEST BLVD or KEY WEST WAY the word is part of the name.
+    if len(tokens) > 2 and tokens[-2] in ("N", "S", "E", "W") and tokens[-1] in STREET_TYPES:
+        dirs.add(DIRECTIONS[tokens.pop(-2)])
+    tokens = [ORDINALS.get(t, STREET_TYPES.get(t, WORDS.get(t, t))) for t in tokens]
     core = " ".join(tokens)
     if route := _ROUTE.match(core):
         core = f"{_ROUTE_PREFIX.get(route[1], route[1])} {route[2]}"
@@ -107,6 +117,7 @@ _BLOCK = re.compile(r"^(\d+) ?(?:BLOCK|BLK) (.+)$")
 _RANGE = re.compile(r"^\[ ?(\d+) ?- ?(\d+) ?\] ?(.+)$")
 _UNKNOWN = re.compile(r"^\[ ?UNK ?\] ?(.+)$")
 _ADDRESS = re.compile(r"^(\d+)[A-Z]? (.+)$")
+_UNIT_FIRST = re.compile(r"^\d{1,4}[A-Z]? (\d{3,6}[A-Z]? .+)$")  # "101 3740 LIBRA DR": unit 101
 _SPLIT = re.compile(r"\s*/\s*|\s+AND\s+|\s*&\s*")
 _UNIT = re.compile(r"\s+(?:APT|UNIT|STE|SUITE|BLDG|RM|ROOM|#)\s*\S+$")
 
@@ -132,21 +143,37 @@ def parse_location(text: str | None) -> ParsedLocation:
         return ParsedLocation("block", lo, hi, m[3], text=raw)
     if m := _UNKNOWN.match(raw):
         return _street_or_intersection(m[1], raw)
-    if m := _ADDRESS.match(_UNIT.sub("", raw)):
-        if not _SPLIT.search(m[2]) and _looks_like_street(m[2]):
+    address = _UNIT.sub("", raw)
+    if (m := _UNIT_FIRST.match(address)) and looks_like_street(m[1].split(" ", 1)[1]):
+        address = m[1]
+    if m := _ADDRESS.match(address):
+        if not _SPLIT.search(m[2]) and (looks_like_street(m[2]) or _bare_name(m[2])):
             return ParsedLocation("address", int(m[1]), street=m[2], text=raw)
     return _street_or_intersection(raw, raw)
 
 
 def _street_or_intersection(part: str, raw: str) -> ParsedLocation:
     parts = [p for p in _SPLIT.split(part) if p]
-    if len(parts) >= 2 and all(_looks_like_street(p) for p in parts[:2]):
+    if len(parts) >= 2 and all(looks_like_street(p) or _bare_name(p) for p in parts[:2]):
         return ParsedLocation("intersection", street=parts[0], cross_street=parts[1], text=raw)
-    if len(parts) == 1 and _looks_like_street(parts[0]):
+    if len(parts) == 1 and looks_like_street(parts[0]):
         return ParsedLocation("street", street=parts[0], text=raw)
     return ParsedLocation("place", text=raw)
 
 
-def _looks_like_street(part: str) -> bool:
+# Words that make a typeless name a place rather than a street: B8 PARKING LOT, MEMORY MALL.
+_PLACE_WORDS = {"LOT", "PARKING", "GARAGE", "FIELD", "HALL", "BUILDING", "BLDG", "CENTER", "MALL", "POND",
+                "LIBRARY", "ARENA", "STADIUM", "GYM", "UNION", "COMPLEX", "QUAD", "QUADRANGLE", "COURTS",
+                "RAMP", "EXIT", "ENTRANCE", "OVERPASS", "BRIDGE", "HOUSE", "APARTMENTS", "STORE", "SCHOOL"}
+
+
+def _bare_name(part: str) -> bool:
+    """A street written without its type, e.g. ALAFAYA or KNIGHTS VICTORY. The resolver adds the type."""
+    tokens = part.split()
+    return 0 < len(tokens) <= 3 and all(t.isalpha() for t in tokens) and not _PLACE_WORDS & set(tokens) \
+        and part not in UNMAPPABLE and not all(t in DIRECTIONS for t in tokens)
+
+
+def looks_like_street(part: str) -> bool:
     tokens = part.split()
     return bool(tokens) and (bool(_ROUTE.match(part)) or any(t in STREET_TYPES for t in tokens[1:]) or street_key(part).core in ROUTE_ALIASES.values())

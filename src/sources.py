@@ -15,6 +15,8 @@ UCF_CAMPUSES = (
     (28.5478, -81.3870),  # UCF Downtown
     (28.3675, -81.2795),  # Health Sciences / College of Medicine, Lake Nona
     (28.4296, -81.4410),  # Rosen College
+    (29.1902, -81.0480),  # UCF Daytona Beach (Daytona State College)
+    (28.3866, -80.7586),  # UCF Cocoa (Eastern Florida State College)
 )
 
 
@@ -27,10 +29,11 @@ class Source:
     bounds: tuple[float, float, float, float]
     anchors: tuple[tuple[float, float], ...] = ()
     street_radius_m: float | None = None  # see Resolver
+    near_m: float | None = None           # see Resolver: prefer a corrected spelling that lands this close to an anchor
 
 
 SOURCES = {
-    "ucf": Source("ucf", "crimes", "address", "ucf_locations", UCF_AREA, UCF_CAMPUSES, 3000),
+    "ucf": Source("ucf", "crimes", "address", "ucf_locations", UCF_AREA, UCF_CAMPUSES, 3000, 5000),
     "orlando": Source("orlando", "orlando_crimes", "location", "orlando_locations", CENTRAL_FLORIDA),
     "orange": Source("orange", "orange_crimes", "location", "orange_locations", CENTRAL_FLORIDA),
 }

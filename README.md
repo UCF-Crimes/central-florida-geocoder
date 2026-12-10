@@ -52,6 +52,19 @@ Street names are compared by a normalized key, so `601 LIVINGSTON ST W`, `601 W 
 `601 West Livingston Street` match, and `SR 436` matches `Semoran Blvd`. A street written without a
 direction matches every direction of that name; one written with a direction doesn't match the opposite one.
 
+UCF PD types its addresses by hand, so the parser also reads a direction before the street type
+(`GEMINI N BLVD`), the same type twice (`RESEARCH PKWY PKWY`), a unit number in front (`101 3740 LIBRA DR`),
+apostrophes (`KING'S`) and `FL` for Florida. A street written without a type (`ALAFAYA / CENTAURUS`) is only
+placed where the two streets actually cross, never at some street of that name.
+
+For UCF, a location that isn't found, or lands more than 5 km from every campus, is tried again with
+near-miss street names from the map data: one typo (`MESA LN` → Mensa Ln, `UNIVERISTY` → University),
+another street type (`MENSA BLVD` → Mensa Ln), the type added (`PEGASUS` → Pegasus Dr), joined words
+(`HOMERUN CT` → Home Run Ct) or no direction. A corrected result is used only if it lands within 5 km of a
+campus and is at least as precise; the method then says what it was read as, e.g.
+`county address, read as MENSA LN`. Some UCF reports really are off campus, so the original result stands
+when no correction lands nearby.
+
 Every result is checked against the source's area and rejected if it falls outside. For UCF, where several
 streets share a name the one nearest a campus wins, and a street-only guess more than 3 km from every campus
 is dropped.
@@ -68,10 +81,11 @@ Measured over every location in the database in December 2026:
 |---|---|---|---|---|
 | Orlando PD | 608,693 | 7.1% | 99.0% | block (72%), intersection (19%) |
 | OCSO | 347,590 | 0.2% | 98.2% | block (45%), street (36%), intersection (16%) |
-| UCF | 2,877 | 0% | 90.2% | exact address (65%), intersection (11%) |
+| UCF | 2,877 | 0% | 95.8% | exact address (65%), intersection (11%) |
 
 For UCF, county points are a median 26 m from the coordinates the monorepo stored with Google.
-Most of the UCF locations still not placed are campus lots and buildings to add to `places`.
+Most of the UCF locations still not placed are campus lots and landmarks (`B-8 LOT`, `MEMORY MALL`),
+which belong in `places`.
 
 ## Places: names and corrections
 
