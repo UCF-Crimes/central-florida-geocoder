@@ -14,7 +14,7 @@ from streets import parse_location
 logger = logging.getLogger(__name__)
 
 # Bump when parsing or resolving changes, so every stored location is redone on the next run.
-RULES = 3  # 2: places table
+RULES = 3  # 2: places table; 3: hand-typed UCF addresses
 # Locations that weren't found are retried after this many days, and right after any reference refresh.
 RETRY_DAYS = 14
 BATCH = 500
