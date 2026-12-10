@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 
+from place_names import place_name
 from resolve import Resolver
 from sources import Source
 from store import SqlStore
@@ -13,7 +14,7 @@ from streets import parse_location
 logger = logging.getLogger(__name__)
 
 # Bump when parsing or resolving changes, so every stored location is redone on the next run.
-RULES = 1
+RULES = 2  # 2: UCF place names
 # Locations that weren't found are retried after this many days, and right after any reference refresh.
 RETRY_DAYS = 14
 BATCH = 500
@@ -51,10 +52,13 @@ def run(connection, source: Source, redo: bool = False) -> Counter:
         else:
             status = "not_found"
         tally[result.precision if result else status] += 1
+        place = result.place if result else None
+        if source.place_names and not place:
+            place = place_name(location)
         rows.append((
             location, parsed.kind, parsed.number, parsed.number_hi, parsed.street, parsed.cross_street,
             parsed.display(), result.lat if result else None, result.lng if result else None,
-            result.place if result else None, result.precision if result else None,
+            place, result.precision if result else None,
             result.method if result else None, status, RULES,
         ))
         if len(rows) >= BATCH:
