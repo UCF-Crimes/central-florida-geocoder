@@ -103,9 +103,11 @@ Readers use the views, not the location tables:
 | `ucf_crimes_geo` | every UCF case with `lat`, `lng` and `place` (the text to show: a place name, else the address) |
 | `orlando_calls_geo`, `orange_calls_geo` | every call with `time`, `lat`, `lng` and `place` |
 
-UCF cases the geocoder hasn't placed yet fall back to the coordinates and place stored on `crimes` by
-the old loader; that fallback lives only in the view. Grant readers `SELECT` on the views (and on
-`places` to list names).
+`crimes` holds only the crime log as published. UCF cases the geocoder hasn't placed yet fall back to
+the coordinates and place name the old loader got from Google, now kept in `archive.crimes_legacy_geo`;
+that fallback lives only in the view, and is left out where the archive table doesn't exist. The
+account that owns the views needs `USAGE` on schema `archive` and `SELECT` on that table. Grant readers
+`SELECT` on the views (and on `places` to list names).
 
 ## When it runs
 
