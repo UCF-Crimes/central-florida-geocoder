@@ -17,6 +17,7 @@ class SqlStore:
         self._places = None
         self.segments = lru_cache(maxsize=4096)(self._segments)
         self.nodes = lru_cache(maxsize=4096)(self._nodes)
+        self._street_cores = None
 
     def places(self):
         if self._places is None:
@@ -24,6 +25,13 @@ class SqlStore:
                 cur.execute("SELECT id, applies_to, pattern, match, name, lat, lng FROM places")
                 self._places = [Place(*row) for row in cur.fetchall()]
         return self._places
+
+    def street_cores(self):
+        if self._street_cores is None:
+            with self.connection.cursor() as cur:
+                cur.execute("SELECT street_core FROM ref_street_segments UNION SELECT street_core FROM ref_address_points")
+                self._street_cores = {row[0] for row in cur.fetchall()}
+        return self._street_cores
 
     def points(self, core, lo, hi):
         with self.connection.cursor() as cur:
@@ -65,6 +73,9 @@ class MemoryStore:
 
     def places(self):
         return self._places
+
+    def street_cores(self):
+        return set(self._points) | set(self._segments)
 
     def points(self, core, lo, hi):
         return [r for r in self._points.get(core, []) if lo <= r[2] <= hi]

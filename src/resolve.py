@@ -8,19 +8,25 @@ Order for every source:
   5. the street itself
 Sources are tried county first, then OpenStreetMap and TIGER. A result outside the source's area
 is thrown away and the next method is tried, so a bad match can't put a campus lot in Illinois.
+
+With ``near_m`` (UCF), a location that isn't found, or lands farther than that from every campus,
+is tried again with near-miss street names: one typo (MESA LN -> MENSA LN), another street type
+(MENSA BLVD -> MENSA LN), or no written direction (PINE ST SW -> W PINE ST). A corrected result
+near a campus wins; otherwise the original stands, since some UCF reports really are off campus.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Protocol
 
 from places import Place, for_source, matching
-from streets import ParsedLocation, StreetKey, street_key
+from streets import STREET_TYPES, ParsedLocation, StreetKey, looks_like_street, street_key
 
 CROSSING_SLACK_M = 30
+_RANK = {"place": 0, "exact": 1, "block": 2, "intersection": 3, "street": 4}
 POINT_SOURCES = ("county", "osm")
 RANGE_SOURCES = ("county", "tiger")
 STREET_SOURCES = ("county", "osm", "tiger")
@@ -48,6 +54,7 @@ class Store(Protocol):
     def points(self, core: str, lo: int, hi: int) -> list[tuple[str, str, int, float, float]]: ...
     def segments(self, core: str) -> list[Segment]: ...
     def nodes(self, core: str) -> list[tuple[str, str, str, float, float]]: ...
+    def street_cores(self) -> set[str]: ...
 
 
 def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -75,6 +82,24 @@ def matching_dirs(wanted: str, available: set[str]) -> set[str]:
     return set()
 
 
+def _typo(a: str, b: str) -> bool:
+    """A misspelling, not another word: one edit for short words, two for long ones; a swap of two
+    neighbouring letters counts as one edit."""
+    if min(len(a), len(b)) < 4 or a[0] != b[0]:
+        return False
+    limit = 1 if max(len(a), len(b)) < 7 else 2
+    if abs(len(a) - len(b)) > limit:
+        return False
+    previous_row, row = None, list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        before, previous_row, row = previous_row, row, [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            row[j] = min(previous_row[j] + 1, row[j - 1] + 1, previous_row[j - 1] + (a[i - 1] != b[j - 1]))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                row[j] = min(row[j], before[j - 2] + 1)
+    return row[-1] <= limit
+
+
 def interpolate(coords: tuple[tuple[float, float], ...], t: float) -> tuple[float, float]:
     if len(coords) == 1:
         return coords[0]
@@ -91,8 +116,10 @@ def interpolate(coords: tuple[tuple[float, float], ...], t: float) -> tuple[floa
 
 class Resolver:
     def __init__(self, store: Store, applies_to: str, bounds: tuple[float, float, float, float],
-                 anchors: tuple[tuple[float, float], ...] = (), street_radius_m: float | None = None):
+                 anchors: tuple[tuple[float, float], ...] = (), street_radius_m: float | None = None,
+                 near_m: float | None = None):
         self.store = store
+        self.near_m = near_m
         self.applies_to = applies_to
         self.bounds = bounds    # south, west, north, east
         self.anchors = anchors  # e.g. UCF campuses: among same-named streets, prefer the nearest
@@ -108,6 +135,19 @@ class Resolver:
         return s <= lat <= n and w <= lng <= e
 
     def resolve(self, loc: ParsedLocation) -> Result | None:
+        result = self._resolve(loc)
+        if not self.near_m or not self.anchors or loc.kind not in ("address", "block", "street", "intersection"):
+            return result
+        if result and (result.precision == "place" or self._near(result.lat, result.lng) <= self.near_m):
+            return result
+        for alternative, note in self._spellings(loc):
+            corrected = self._resolve(alternative)
+            if corrected and self._near(corrected.lat, corrected.lng) <= self.near_m \
+                    and (not result or _RANK[corrected.precision] <= _RANK[result.precision]):
+                return replace(corrected, method=f"{corrected.method}, read as {note}")
+        return result
+
+    def _resolve(self, loc: ParsedLocation) -> Result | None:
         for attempt in self._attempts(loc):
             result = attempt()
             if not result or not self.inside(result.lat, result.lng):
@@ -117,6 +157,66 @@ class Resolver:
                 continue
             return result
         return None
+
+    # ---- near-miss street names ------------------------------------------------------------
+    @cached_property
+    def _cores(self) -> dict[int, list[str]]:
+        by_words: dict[int, list[str]] = {}
+        for core in self.store.street_cores():
+            by_words.setdefault(len(core.split()), []).append(core)
+        return by_words
+
+    def _near_misses(self, street: str) -> list[str]:
+        """Street names in the map data one small slip away from ``street``, written with its directions."""
+        key = street_key(street)
+        words = key.core.split()
+        found: list[tuple[int, str]] = []  # (slips, name): fewest slips first
+        if key.dirs:
+            found.append((0, key.core))  # the direction written may be wrong or missing from the map data
+        cores = self._cores
+        types = set(STREET_TYPES.values())
+        typed = words[-1] in types
+        squashed = key.core.replace(" ", "")
+        for n in {len(words) - 1, len(words), len(words) + 1}:
+            for core in cores.get(n, []):
+                if core == key.core:
+                    continue
+                other = core.split()
+                if not other:
+                    continue
+                if core.replace(" ", "") == squashed:
+                    found.append((1, core))  # HOMERUN CT -> HOME RUN CT
+                    continue
+                if not typed and other[-1] in types:
+                    other = other[:-1]  # no type written: PEGASUS -> PEGASUS DR
+                if len(other) != len(words):
+                    continue
+                slips = 0
+                for i, (a, b) in enumerate(zip(words, other)):
+                    if a == b:
+                        continue
+                    if typed and i == len(words) - 1 and a in types and b in types:
+                        slips += 1  # another street type: MENSA BLVD -> MENSA LN
+                    elif _typo(a, b):
+                        slips += 1  # MESA -> MENSA, UNIVERISTY -> UNIVERSITY
+                    else:
+                        slips = 99
+                if slips <= 2 and slips < len(words):  # at least one word must be right
+                    found.append((slips, core))
+        dirs = f" {key.dirs}" if key.dirs else ""
+        ordered = dict.fromkeys(core for _, core in sorted(found, key=lambda f: f[0]))
+        return [core if core == key.core else f"{core}{dirs}" for core in ordered]
+
+    def _spellings(self, loc: ParsedLocation):
+        streets = self._near_misses(loc.street) if loc.street else []
+        crosses = self._near_misses(loc.cross_street) if loc.cross_street else []
+        for name in streets:
+            yield replace(loc, street=name), name
+        for name in crosses:
+            yield replace(loc, cross_street=name), name
+        for a in streets[:3]:  # both names slipped: ALAFAYA / CENTARUS
+            for b in crosses[:3]:
+                yield replace(loc, street=a, cross_street=b), f"{a} & {b}"
 
     def _attempts(self, loc: ParsedLocation):
         yield lambda: self._known(loc)
@@ -130,6 +230,10 @@ class Resolver:
             yield lambda: self._street(street_key(loc.street))
         elif loc.kind == "intersection":
             yield lambda: self._crossing(street_key(loc.street), street_key(loc.cross_street))
+            if not (looks_like_street(loc.street) and looks_like_street(loc.cross_street)):
+                # A name written without its type (CHURCH / RIO GRANDE) is only trusted where the two
+                # streets actually meet; the middle of some street called Church could be miles off.
+                return
             # Like the old geocoder: cross street first, as the main road is usually listed first
             # and a long main road's middle can be miles from the intersection.
             yield lambda: self._street(street_key(loc.cross_street))

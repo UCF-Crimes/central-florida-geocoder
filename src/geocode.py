@@ -14,7 +14,7 @@ from streets import parse_location
 logger = logging.getLogger(__name__)
 
 # Bump when parsing or resolving changes, so every stored location is redone on the next run.
-RULES = 2  # 2: places table
+RULES = 3  # 2: places table; 3: hand-typed UCF addresses
 # Locations that weren't found are retried after this many days, and right after any reference refresh.
 RETRY_DAYS = 14
 BATCH = 500
@@ -41,7 +41,8 @@ def run(connection, source: Source, redo: bool = False, locations: list[str] | N
     """Geocode the source's new or due locations (or just `locations`) and store them."""
     if locations is None:
         locations = pending(connection, source, redo)
-    resolver = Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m)
+    resolver = Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m,
+                        source.near_m)
     tally = Counter()
     rows = []
     for location in locations:
@@ -92,7 +93,8 @@ def save(connection, source: Source, rows: list[tuple]) -> None:
 def recheck_places(connection, source: Source) -> tuple[int, int]:
     """After the places table changes: relink names, and redo locations whose coordinates came
     from a place, or now should. Returns (relinked, redone)."""
-    resolver = Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m)
+    resolver = Resolver(SqlStore(connection), source.name, source.bounds, source.anchors, source.street_radius_m,
+                        source.near_m)
     with connection.cursor() as cur:
         cur.execute(f"SELECT location, place_id, method FROM {source.table}")
         rows = cur.fetchall()
