@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Geocodes Central Florida police and campus incident locations from local reference data"
 requires-python = ">=3.11"
 dependencies = [
+    "osmium>=4,<5",
     "psycopg[binary]>=3.2,<4",
     "pyshp>=2.3,<4",
 ]

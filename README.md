@@ -15,7 +15,7 @@ coordinates, how precise they are and which method found them. Readers join thei
 | Source | What it gives | Area |
 |---|---|---|
 | [Orange County GIS](https://ocgis4.ocfl.net/arcgis/rest/services/AGOL_Open_Data/MapServer) | every official address point; street segments with house-number ranges | Orange County, including Orlando |
-| [OpenStreetMap](https://www.openstreetmap.org) (Overpass API) | addresses, named streets, shared nodes where streets cross | Orange County plus ~25 km on every side |
+| [OpenStreetMap](https://www.openstreetmap.org) (Geofabrik Florida extract) | addresses and what's named there, named streets, shared nodes where streets cross | Orange County plus ~25 km on every side |
 | [Census TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) address ranges | house-number ranges for streets OSM has no numbers for | Orange, Seminole, Osceola, Lake, Brevard, Volusia |
 | `places` | our own list: campus lots and buildings, landmarks, corrections (see below) | anywhere |
 
@@ -27,7 +27,7 @@ Those tables are filled by `uv run src reference`, which downloads each source i
 | Source | Downloaded from | How | Changes | Suggested refresh |
 |---|---|---|---|---|
 | County GIS | Orange County's ArcGIS map service | its query API, paged (~1,100 requests, ~3 min) | new subdivisions and readdressing | monthly |
-| OpenStreetMap | Overpass API | one request for the whole area | constant small edits | monthly |
+| OpenStreetMap | Geofabrik's daily Florida extract (~660 MB, read locally) | one file download | constant small edits | monthly |
 | TIGER/Line | census.gov | six zip files, one per county | once a year | yearly (monthly is harmless) |
 
 Nothing refreshes by itself: schedule `uv run src reference all` (for example a monthly systemd timer).
